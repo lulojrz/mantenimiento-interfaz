@@ -1,0 +1,44 @@
+import React, { useState } from "react";
+import { Navigate, Route, Routes } from "react-router-dom";
+import NotFound from "./pages/NotFound.jsx";
+import AppLayout from "./layout/AppLayout.jsx";
+import AdminInbox from "./pages/AdminInbox.jsx";
+import LoginPage from "./pages/LoginPage.jsx";
+import RequesterPage from "./pages/RequesterPage.jsx";
+import WelcomePage from "./pages/WelcomePage.jsx";
+import RegisterPage from "./pages/RegisterPage.jsx";
+import AdminUsersPage from "./pages/AdminUsersPage.jsx";
+import ProtectedRoute from "./routes/ProtectedRoute.jsx";
+import { useAuth } from "./context/AuthContext.jsx";
+
+export default function App() {
+  const [notice, setNotice] = useState("");
+  const { user } = useAuth();
+
+  const announce = (message) => {
+    setNotice(message);
+    if (message) window.setTimeout(() => setNotice(""), 3200);
+  };
+
+  return (
+    <Routes>
+      <Route path="/" element={<WelcomePage />} />
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/registro" element={<RegisterPage />} />
+      <Route element={<ProtectedRoute />}>
+        <Route element={<AppLayout announce={announce} notice={notice} />}>
+          <Route path="/solicitante" element={<RequesterPage user={user} announce={announce} />} />
+        </Route>
+      </Route>
+      <Route element={<ProtectedRoute requiredRole="expense-manager" />}>
+        <Route element={<AppLayout announce={announce} notice={notice} />}>
+          <Route path="/admin" element={<AdminInbox user={user} announce={announce} />} />
+          <Route element={<ProtectedRoute requiredRole="admin" />}>
+            <Route path="/admin/usuarios" element={<AdminUsersPage />} />
+          </Route>
+        </Route>
+      </Route>
+      <Route path="*" element={<NotFound />} />
+    </Routes>
+  );
+}
