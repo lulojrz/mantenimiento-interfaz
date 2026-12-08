@@ -42,7 +42,6 @@ export function AuthProvider({ children }) {
       });
 
       const payload = await response.json().catch(() => null);
-      console.log("Login response payload:", payload);
       if (!response.ok) {
         throw new Error(getErrorMessage(payload, "No se pudo iniciar sesión. Revisa tus credenciales e inténtalo nuevamente."));
       }

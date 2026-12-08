@@ -18,6 +18,7 @@ import EmptyState from "../components/EmptyState.jsx";
 import PageHeading from "../components/PageHeading.jsx";
 import StatusBadge from "../components/StatusBadge.jsx";
 import { formatDate, formatDateTime, money, today } from "../utils/format.js";
+import { escapeCsvCell } from "../utils/csv.js";
 import { useGastos } from "../context/GastosContext.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { isCongregationTreasurer } from "../routes/ProtectedRoute.jsx";
@@ -168,21 +169,21 @@ export default function AdminInbox({ announce }) {
     filteredGastos.forEach((g) => {
       rows.push([
         g.id,
-        `"${(g.concepto || "").replace(/"/g, '""')}"`,
-        `"${(g.beneficiarioNombre || "").replace(/"/g, '""')}"`,
-        `"${(g.rubroNombre || "").replace(/"/g, '""')}"`,
-        `"${(g.congregacionNombre || "").replace(/"/g, '""')}"`,
+        g.concepto || "",
+        g.beneficiarioNombre || "",
+        g.rubroNombre || "",
+        g.congregacionNombre || "",
         g.fechaGasto || "",
         g.monto,
         g.estado,
-        `"${(g.autorizadoPorNombre || "").replace(/"/g, '""')}"`,
-        `"${(g.pagadoPorNombre || "").replace(/"/g, '""')}"`,
-        `"${(g.motivoRechazo || "").replace(/"/g, '""')}"`,
+        g.autorizadoPorNombre || "",
+        g.pagadoPorNombre || "",
+        g.motivoRechazo || "",
         g.fechaPago || "",
       ]);
     });
 
-    const csv = rows.map((r) => r.join(",")).join("\n");
+    const csv = rows.map((row) => row.map(escapeCsvCell).join(",")).join("\r\n");
     const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
