@@ -10,6 +10,7 @@ import RegisterPage from "./pages/RegisterPage.jsx";
 import AdminUsersPage from "./pages/AdminUsersPage.jsx";
 import ProtectedRoute from "./routes/ProtectedRoute.jsx";
 import { useAuth } from "./context/AuthContext.jsx";
+import InstallAppPrompt from "./components/InstallAppPrompt.jsx";
 
 export default function App() {
   const [notice, setNotice] = useState("");
@@ -21,24 +22,27 @@ export default function App() {
   };
 
   return (
-    <Routes>
-      <Route path="/" element={<WelcomePage />} />
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/registro" element={<RegisterPage />} />
-      <Route element={<ProtectedRoute />}>
-        <Route element={<AppLayout announce={announce} notice={notice} />}>
-          <Route path="/solicitante" element={<RequesterPage user={user} announce={announce} />} />
-        </Route>
-      </Route>
-      <Route element={<ProtectedRoute requiredRole="expense-manager" />}>
-        <Route element={<AppLayout announce={announce} notice={notice} />}>
-          <Route path="/admin" element={<AdminInbox user={user} announce={announce} />} />
-          <Route element={<ProtectedRoute requiredRole="admin" />}>
-            <Route path="/admin/usuarios" element={<AdminUsersPage />} />
+    <>
+      <Routes>
+        <Route path="/" element={<WelcomePage />} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/registro" element={<RegisterPage />} />
+        <Route element={<ProtectedRoute />}>
+          <Route element={<AppLayout announce={announce} notice={notice} />}>
+            <Route path="/solicitante" element={<RequesterPage user={user} announce={announce} />} />
           </Route>
         </Route>
-      </Route>
-      <Route path="*" element={<NotFound />} />
-    </Routes>
+        <Route element={<ProtectedRoute requiredRole="expense-manager" />}>
+          <Route element={<AppLayout announce={announce} notice={notice} />}>
+            <Route path="/admin" element={<AdminInbox user={user} announce={announce} />} />
+            <Route element={<ProtectedRoute requiredRole="admin" />}>
+              <Route path="/admin/usuarios" element={<AdminUsersPage />} />
+            </Route>
+          </Route>
+        </Route>
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+      <InstallAppPrompt />
+    </>
   );
 }
