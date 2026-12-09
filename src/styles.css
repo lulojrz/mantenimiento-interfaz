@@ -228,6 +228,7 @@ tbody tr:last-child td { border-bottom: none; }
 .report-intro strong { color: #46455b; font-size: 11px; }
 .report-intro p { margin: 4px 0 0; color: #9594a3; font-size: 9px; }
 .report-period { display: flex; align-items: center; gap: 7px; margin-left: auto; color: #77768b; font-size: 10px; }
+.report-period select { width: 170px; min-width: 150px; height: 32px; padding: 0 8px; color: #555; background: #fff; border: 1px solid #e9e8ef; border-radius: 6px; font-size: 10px; }
 .report-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
 .report-card { min-height: 127px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 8px; padding: 17px; }
 .report-card > strong { color: #323146; font: 700 22px "Manrope", sans-serif; }
@@ -1003,6 +1004,8 @@ tbody tr:last-child td { border-bottom: none; }
   .report-period { width: 100%; flex-wrap: wrap; margin-left: 0; }
   .report-period input { min-width: 0; flex: 1; }
   .report-period .button { margin-left: auto !important; }
+  .report-period > svg { display: none; }
+  .report-period select { width: 100%; min-width: 0; height: 44px; flex: 1 1 100%; font-size: 16px; }
   .admin-welcome { min-width: 0; flex-wrap: wrap; }
   .welcome-copy { flex-basis: calc(100% - 55px); }
   .welcome-total { flex-basis: 100%; align-items: flex-start; margin-left: 45px; padding: 8px 0 0; border-top: 1px solid #e3dfff; border-left: 0; }

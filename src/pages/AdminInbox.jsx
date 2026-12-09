@@ -23,7 +23,13 @@ import { formatDate, formatDateTime, money, today } from "../utils/format.js";
 import { escapeCsvCell } from "../utils/csv.js";
 import { useGastos } from "../context/GastosContext.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
+import { fetchCongregaciones } from "../services/catalogoService.js";
 import { isCongregationTreasurer } from "../routes/ProtectedRoute.jsx";
+import {
+  canUseCongregation,
+  getCongregationId,
+  getCongregationList,
+} from "../utils/congregation.js";
 
 const FILTER_TABS = [
   { key: "all", label: "Todas" },
@@ -53,12 +59,35 @@ export default function AdminInbox({ announce }) {
   // Filtro de período (se envía directo al backend para aprovechar los índices de MySQL)
   const [fechaDesde, setFechaDesde] = useState("");
   const [fechaHasta, setFechaHasta] = useState("");
+  const [reportCongregationId, setReportCongregationId] = useState("all");
+  const [congregaciones, setCongregaciones] = useState([]);
 
   useEffect(() => {
     fetchGastos({ fechaDesde, fechaHasta }).catch((err) => {
       if (announce) announce(err.message || "Error al cargar los gastos.", "error");
     });
   }, [fetchGastos, fechaDesde, fechaHasta, announce]);
+
+  useEffect(() => {
+    let isMounted = true;
+    fetchCongregaciones()
+      .then((payload) => {
+        if (isMounted) {
+          setCongregaciones(
+            getCongregationList(payload).filter((congregation) => canUseCongregation(congregation, user))
+          );
+        }
+      })
+      .catch((err) => {
+        if (isMounted && announce) {
+          announce(err.message || "No se pudieron cargar las congregaciones.", "error");
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [announce, user]);
 
   // Filtro local rápido por pestaña de estado y buscador de texto
   const filteredGastos = useMemo(() => {
@@ -83,6 +112,19 @@ export default function AdminInbox({ announce }) {
       return true;
     });
   }, [gastos, activeFilter, query]);
+
+  const reportCongregation = congregaciones.find(
+    (congregation) => String(getCongregationId(congregation)) === reportCongregationId
+  );
+  const reportFileScope = reportCongregation
+    ? `congregacion-${getCongregationId(reportCongregation)}`
+    : "propia-y-compartida";
+  const reportGastos = useMemo(() => {
+    if (reportCongregationId === "all") return filteredGastos;
+    return filteredGastos.filter(
+      (gasto) => String(gasto.congregacionId ?? gasto.congregacion?.id ?? "") === reportCongregationId
+    );
+  }, [filteredGastos, reportCongregationId]);
 
   // Estadísticas sobre los gastos del período cargado
   const stats = useMemo(() => {
@@ -168,7 +210,7 @@ export default function AdminInbox({ announce }) {
       ],
     ];
 
-    filteredGastos.forEach((g) => {
+    reportGastos.forEach((g) => {
       rows.push([
         g.id,
         g.concepto || "",
@@ -190,7 +232,7 @@ export default function AdminInbox({ announce }) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `reporte-gastos-${today()}.csv`;
+    a.download = `reporte-gastos-${reportFileScope}-${today()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
     if (announce) announce("Reporte descargado.");
@@ -213,6 +255,7 @@ export default function AdminInbox({ announce }) {
       doc.setTextColor(110, 108, 128);
       doc.text(`Generado: ${formatDate(today())}`, 14, 23);
       const filters = [
+        `Congregación: ${reportCongregation?.nombre ?? reportCongregation?.name ?? "Propia + compartida"}`,
         activeFilter !== "all" ? `Estado: ${FILTER_TABS.find((tab) => tab.key === activeFilter)?.label || activeFilter}` : "",
         fechaDesde ? `Desde: ${formatDate(fechaDesde)}` : "",
         fechaHasta ? `Hasta: ${formatDate(fechaHasta)}` : "",
@@ -220,13 +263,13 @@ export default function AdminInbox({ announce }) {
       ].filter(Boolean);
       if (filters.length) doc.text(filters.join("  ·  "), 14, 29);
 
-      const reportTotal = filteredGastos.reduce((sum, gasto) => sum + gasto.monto, 0);
-      const average = filteredGastos.length ? reportTotal / filteredGastos.length : 0;
+      const reportTotal = reportGastos.reduce((sum, gasto) => sum + gasto.monto, 0);
+      const average = reportGastos.length ? reportTotal / reportGastos.length : 0;
       const summaryCards = [
-        { label: "Gastos incluidos", value: String(filteredGastos.length), color: [240, 237, 255], text: [103, 87, 190] },
+        { label: "Gastos incluidos", value: String(reportGastos.length), color: [240, 237, 255], text: [103, 87, 190] },
         { label: "Monto total", value: money(reportTotal), color: [234, 247, 241], text: [57, 137, 108] },
         { label: "Promedio por gasto", value: money(average), color: [234, 245, 251], text: [65, 137, 177] },
-        { label: "Pendientes", value: String(filteredGastos.filter((gasto) => gasto.estado === "pendiente").length), color: [255, 244, 229], text: [194, 132, 57] },
+        { label: "Pendientes", value: String(reportGastos.filter((gasto) => gasto.estado === "pendiente").length), color: [255, 244, 229], text: [194, 132, 57] },
       ];
       const cardWidth = 64;
       summaryCards.forEach((card, index) => {
@@ -250,12 +293,12 @@ export default function AdminInbox({ announce }) {
         { label: "Rechazados", key: "rechazado", color: [212, 119, 112] },
       ].map((state) => ({
         ...state,
-        count: filteredGastos.filter((gasto) => gasto.estado === state.key).length,
-        amount: filteredGastos
+        count: reportGastos.filter((gasto) => gasto.estado === state.key).length,
+        amount: reportGastos
           .filter((gasto) => gasto.estado === state.key)
           .reduce((sum, gasto) => sum + gasto.monto, 0),
       }));
-      const categoryRows = [...filteredGastos.reduce((categories, gasto) => {
+      const categoryRows = [...reportGastos.reduce((categories, gasto) => {
         const name = gasto.rubroNombre || "Sin rubro";
         const current = categories.get(name) || { name, amount: 0, count: 0 };
         current.amount += gasto.monto;
@@ -343,7 +386,7 @@ export default function AdminInbox({ announce }) {
         "Motivo rechazo",
         "Fecha pago",
       ];
-      const rows = filteredGastos.map((gasto) => [
+      const rows = reportGastos.map((gasto) => [
         String(gasto.id ?? ""),
         gasto.concepto || "—",
         gasto.beneficiarioNombre || "—",
@@ -383,7 +426,7 @@ export default function AdminInbox({ announce }) {
           doc.setFontSize(8);
           doc.setTextColor(130, 128, 145);
           doc.text(
-            `Gastos: ${filteredGastos.length}  ·  Total: ${money(reportTotal)}`,
+            `Gastos: ${reportGastos.length}  ·  Total: ${money(reportTotal)}`,
             10,
             doc.internal.pageSize.getHeight() - 7
           );
@@ -396,7 +439,7 @@ export default function AdminInbox({ announce }) {
         },
       });
 
-      doc.save(`reporte-gastos-${today()}.pdf`);
+      doc.save(`reporte-gastos-${reportFileScope}-${today()}.pdf`);
       if (announce) announce("Reporte PDF descargado.");
     } catch (error) {
       if (announce) announce(error.message || "No se pudo generar el reporte PDF.", "error");
@@ -478,10 +521,25 @@ export default function AdminInbox({ announce }) {
         <div className="report-icon"><FileCheck2 size={20} /></div>
         <div>
           <strong>Reportes y exportación</strong>
-          <p>Filtra por período y descarga un reporte CSV o PDF con los gastos seleccionados.</p>
+          <p>Filtra por período y congregación para descargar el reporte en CSV o PDF.</p>
         </div>
         <div className="report-period">
           <Calendar size={15} />
+          <select
+            aria-label="Congregación para el reporte"
+            value={reportCongregationId}
+            onChange={(event) => setReportCongregationId(event.target.value)}
+          >
+            <option value="all">Mi congregación + Todas las congregaciones</option>
+            {congregaciones.map((congregation) => {
+              const id = getCongregationId(congregation);
+              return id == null ? null : (
+                <option key={id} value={String(id)}>
+                  {congregation.nombre ?? congregation.name ?? "Congregación"}
+                </option>
+              );
+            })}
+          </select>
           <input
             type="date"
             value={fechaDesde}
@@ -502,7 +560,7 @@ export default function AdminInbox({ announce }) {
           <button
             className="button button-secondary"
             onClick={generatePdfReport}
-            disabled={filteredGastos.length === 0}
+            disabled={reportGastos.length === 0}
             aria-label="Exportar gastos filtrados a PDF"
           >
             <FileDown size={14} /> Exportar PDF
