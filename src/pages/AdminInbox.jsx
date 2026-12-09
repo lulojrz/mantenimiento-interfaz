@@ -24,6 +24,7 @@ import { escapeCsvCell } from "../utils/csv.js";
 import { useGastos } from "../context/GastosContext.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { fetchCongregaciones } from "../services/catalogoService.js";
+import { API_BASE_URL, AUTH_TOKEN_STORAGE_KEY } from "../services/apiClient.js";
 import { isCongregationTreasurer } from "../routes/ProtectedRoute.jsx";
 import {
   canUseCongregation,
@@ -610,6 +611,7 @@ export default function AdminInbox({ announce }) {
               <GastoCard
                 key={gasto.id}
                 gasto={gasto}
+                announce={announce}
                 onAprobar={handleAprobar}
                 onRechazar={(id, concepto) => {
                   setRejectModal({ id, concepto });
@@ -671,7 +673,7 @@ export default function AdminInbox({ announce }) {
   );
 }
 
-function GastoCard({ gasto, onAprobar, onRechazar, onPagar, actionLoading }) {
+function GastoCard({ gasto, announce, onAprobar, onRechazar, onPagar, actionLoading }) {
   const beneficiarioNombre = gasto.beneficiarioNombre || "Beneficiario";
 
   const initials =
@@ -680,7 +682,38 @@ function GastoCard({ gasto, onAprobar, onRechazar, onPagar, actionLoading }) {
       : beneficiarioNombre.substring(0, 2).toLocaleUpperCase("es");
 
   const isProcessing = actionLoading === gasto.id;
-  const esUrlExterna = typeof gasto.comprobantePath === "string" && gasto.comprobantePath.startsWith("http");
+  const receiptUrl = resolveReceiptUrl(gasto.comprobantePath);
+
+  const handleOpenReceipt = async (event) => {
+    if (!receiptUrl) return;
+    const url = new URL(receiptUrl);
+    const apiOrigin = API_BASE_URL ? new URL(API_BASE_URL).origin : "";
+    if (url.origin !== apiOrigin) return;
+
+    event.preventDefault();
+    const previewWindow = window.open("about:blank", "_blank");
+    if (!previewWindow) {
+      if (announce) announce("Permite las ventanas emergentes para abrir el comprobante.", "error");
+      return;
+    }
+
+    try {
+      const token = localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
+      const response = await fetch(url.href, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!response.ok) {
+        throw new Error("No se pudo abrir el comprobante.");
+      }
+
+      const objectUrl = URL.createObjectURL(await response.blob());
+      previewWindow.location.replace(objectUrl);
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+    } catch (error) {
+      previewWindow.close();
+      if (announce) announce(error.message || "No se pudo abrir el comprobante.", "error");
+    }
+  };
 
   return (
     <article className="request-card">
@@ -717,11 +750,12 @@ function GastoCard({ gasto, onAprobar, onRechazar, onPagar, actionLoading }) {
             <FileCheck2 size={16} />
             <span>
               <strong>Comprobante</strong>
-              {esUrlExterna ? (
+              {receiptUrl ? (
                 <a
-                  href={gasto.comprobantePath}
+                  href={receiptUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={handleOpenReceipt}
                   style={{ display: "inline-flex", alignItems: "center", gap: "4px", color: "inherit", textDecoration: "underline" }}
                 >
                   Ver archivo adjunto <ExternalLink size={12} />
@@ -784,6 +818,24 @@ function GastoCard({ gasto, onAprobar, onRechazar, onPagar, actionLoading }) {
       </div>
     </article>
   );
+}
+
+function resolveReceiptUrl(path) {
+  if (typeof path !== "string" || !path.trim()) return null;
+  try {
+    const value = path.trim();
+    const absoluteUrl = new URL(value);
+    return absoluteUrl.protocol === "http:" || absoluteUrl.protocol === "https:" ? absoluteUrl.href : null;
+  } catch {
+    if (!API_BASE_URL) return null;
+  }
+
+  try {
+    const url = new URL(path.trim(), `${API_BASE_URL}/`);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;
+  } catch {
+    return null;
+  }
 }
 
 function Fact({ label, value }) {
