@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import NotFound from "./pages/NotFound.jsx";
 import AppLayout from "./layout/AppLayout.jsx";
@@ -13,13 +13,28 @@ import { useAuth } from "./context/AuthContext.jsx";
 import InstallAppPrompt from "./components/InstallAppPrompt.jsx";
 
 export default function App() {
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(null);
+  const noticeId = useRef(0);
   const { user } = useAuth();
 
-  const announce = (message) => {
-    setNotice(message);
-    if (message) window.setTimeout(() => setNotice(""), 3200);
-  };
+  const announce = useCallback((message, type = "success") => {
+    if (!message) {
+      setNotice(null);
+      return;
+    }
+
+    noticeId.current += 1;
+    setNotice({ id: noticeId.current, message, type });
+  }, []);
+
+  useEffect(() => {
+    if (!notice) return undefined;
+    const timeout = window.setTimeout(() => {
+      setNotice((current) => current?.id === notice.id ? null : current);
+    }, notice.type === "error" ? 6000 : 3600);
+
+    return () => window.clearTimeout(timeout);
+  }, [notice]);
 
   return (
     <>

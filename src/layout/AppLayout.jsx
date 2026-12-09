@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import {
   Bell,
   ChevronDown,
@@ -11,11 +11,12 @@ import {
   UserRound,
   Wallet,
   X,
-  Check,
 } from "lucide-react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 import { canManageExpenses, isAdministrator } from "../routes/ProtectedRoute.jsx";
+import Modal from "../components/Modal.jsx";
+import Toast from "../components/Toast.jsx";
 
 export default function AppLayout({ announce, notice }) {
   const location = useLocation();
@@ -36,15 +37,6 @@ export default function AppLayout({ announce, notice }) {
     logout();
     navigate("/login", { replace: true });
   };
-
-  useEffect(() => {
-    if (!profileOpen) return undefined;
-    const closeOnEscape = (event) => {
-      if (event.key === "Escape") setProfileOpen(false);
-    };
-    window.addEventListener("keydown", closeOnEscape);
-    return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [profileOpen]);
 
   return (
     <div className="app-shell">
@@ -187,15 +179,9 @@ export default function AppLayout({ announce, notice }) {
 
         <div className="page-content workflow-content"><Outlet /></div>
       </main>
-      {notice && (
-        <div className="toast">
-          <span className="toast-check"><Check size={15} /></span>{notice}
-          <button onClick={() => announce("")} aria-label="Cerrar"><X size={15} /></button>
-        </div>
-      )}
+      {notice && <Toast key={notice.id} notice={notice} onClose={() => announce("")} />}
       {profileOpen && (
-        <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setProfileOpen(false)}>
-          <section className="account-dialog" role="dialog" aria-modal="true" aria-labelledby="account-dialog-title">
+        <Modal onClose={() => setProfileOpen(false)} labelledBy="account-dialog-title" className="account-dialog">
             <div className="modal-heading">
               <div>
                 <span className="modal-kicker">TU CUENTA</span>
@@ -222,8 +208,7 @@ export default function AppLayout({ announce, notice }) {
                 <LogOut size={15} /> Cerrar sesión
               </button>
             </div>
-          </section>
-        </div>
+        </Modal>
       )}
     </div>
   );

@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Check, Edit3, Loader2, Save, Search, ShieldCheck, UserRound, UsersRound, X } from "lucide-react";
 import EmptyState from "../components/EmptyState.jsx";
+import InlineAlert from "../components/InlineAlert.jsx";
+import Modal from "../components/Modal.jsx";
 import PageHeading from "../components/PageHeading.jsx";
 import { activarUsuario, actualizarUsuario, fetchUsuarios } from "../services/catalogoService.js";
 import { useAuth } from "../context/AuthContext.jsx";
@@ -243,8 +245,8 @@ export default function AdminUsersPage() {
           ))}
         </div>
 
-        {error && <p className="user-admin-error" role="alert">{error}</p>}
-        {notice && <p className="user-admin-notice" role="status">{notice}</p>}
+        {error && <InlineAlert type="error">{error}</InlineAlert>}
+        {notice && <InlineAlert type="success">{notice}</InlineAlert>}
 
         {loading ? (
           <div className="empty-state">
@@ -331,8 +333,7 @@ export default function AdminUsersPage() {
       </section>
 
       {editingUser && editForm && (
-        <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && closeEditDialog()}>
-          <section className="expense-modal user-edit-dialog" role="dialog" aria-modal="true" aria-labelledby="edit-user-title">
+        <Modal onClose={closeEditDialog} labelledBy="edit-user-title" className="expense-modal user-edit-dialog">
             <div className="modal-heading">
               <div>
                 <span className="modal-kicker">ADMINISTRAR USUARIO</span>
@@ -404,7 +405,7 @@ export default function AdminUsersPage() {
                   </select>
                 </label>
               </div>
-              {error && <p className="user-admin-error" role="alert">{error}</p>}
+              {error && <InlineAlert type="error">{error}</InlineAlert>}
               <div className="modal-actions user-edit-actions">
                 <button type="button" className="button button-secondary" onClick={closeEditDialog} disabled={savingUserId !== null}>
                   Cancelar
@@ -415,8 +416,7 @@ export default function AdminUsersPage() {
                 </button>
               </div>
             </form>
-          </section>
-        </div>
+        </Modal>
       )}
     </>
   );

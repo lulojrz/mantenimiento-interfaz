@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import EmptyState from "../components/EmptyState.jsx";
+import InlineAlert from "../components/InlineAlert.jsx";
 import PageHeading from "../components/PageHeading.jsx";
 import StatusBadge from "../components/StatusBadge.jsx";
 import { formatDate, money, today } from "../utils/format.js";
@@ -323,7 +324,7 @@ export default function RequesterPage({ announce }) {
                 </label>
               </div>
             </div>
-            {error && <p className="form-error" role="alert">{error}</p>}
+            {error && <InlineAlert type="error">{error}</InlineAlert>}
             <div className="form-footer">
               <p><ShieldCheck size={15} /> Tus datos solo serán visibles para la administración.</p>
               <button

@@ -15,6 +15,8 @@ import {
   X,
 } from "lucide-react";
 import EmptyState from "../components/EmptyState.jsx";
+import InlineAlert from "../components/InlineAlert.jsx";
+import Modal from "../components/Modal.jsx";
 import PageHeading from "../components/PageHeading.jsx";
 import StatusBadge from "../components/StatusBadge.jsx";
 import { formatDate, formatDateTime, money, today } from "../utils/format.js";
@@ -54,7 +56,7 @@ export default function AdminInbox({ announce }) {
 
   useEffect(() => {
     fetchGastos({ fechaDesde, fechaHasta }).catch((err) => {
-      if (announce) announce(err.message || "Error al cargar los gastos.");
+      if (announce) announce(err.message || "Error al cargar los gastos.", "error");
     });
   }, [fetchGastos, fechaDesde, fechaHasta, announce]);
 
@@ -114,7 +116,7 @@ export default function AdminInbox({ announce }) {
       await aprobarGasto(id);
       if (announce) announce("Gasto aprobado correctamente.");
     } catch (err) {
-      if (announce) announce(err.message || "Error al aprobar.");
+      if (announce) announce(err.message || "Error al aprobar.", "error");
     } finally {
       setActionLoading(null);
     }
@@ -129,7 +131,7 @@ export default function AdminInbox({ announce }) {
       setRejectModal(null);
       setMotivoRechazo("");
     } catch (err) {
-      if (announce) announce(err.message || "Error al rechazar.");
+      if (announce) announce(err.message || "Error al rechazar.", "error");
     } finally {
       setActionLoading(null);
     }
@@ -141,7 +143,7 @@ export default function AdminInbox({ announce }) {
       await pagarGasto(id);
       if (announce) announce("Pago registrado correctamente.");
     } catch (err) {
-      if (announce) announce(err.message || "Error al registrar el pago.");
+      if (announce) announce(err.message || "Error al registrar el pago.", "error");
     } finally {
       setActionLoading(null);
     }
@@ -397,7 +399,7 @@ export default function AdminInbox({ announce }) {
       doc.save(`reporte-gastos-${today()}.pdf`);
       if (announce) announce("Reporte PDF descargado.");
     } catch (error) {
-      if (announce) announce(error.message || "No se pudo generar el reporte PDF.");
+      if (announce) announce(error.message || "No se pudo generar el reporte PDF.", "error");
     }
   };
 
@@ -570,43 +572,34 @@ export default function AdminInbox({ announce }) {
       </section>
 
       {rejectModal && (
-        <div className="modal-backdrop" onClick={() => setRejectModal(null)}>
-          <div className="expense-modal" onClick={(e) => e.stopPropagation()}>
+        <Modal onClose={() => setRejectModal(null)} labelledBy="reject-expense-title" className="expense-modal">
             <div className="modal-heading">
               <div>
                 <span className="modal-kicker">RECHAZAR GASTO</span>
-                <h2>¿Rechazar este gasto?</h2>
+                <h2 id="reject-expense-title">¿Rechazar este gasto?</h2>
                 <p>Gasto: {rejectModal.concepto}</p>
               </div>
               <button className="icon-button" onClick={() => setRejectModal(null)} aria-label="Cerrar">
                 <X size={18} />
               </button>
             </div>
-            <div className="form-field" style={{ marginBottom: "16px" }}>
-              <label style={{ color: "#646377", fontSize: "10px", fontWeight: 600, marginBottom: "7px", display: "block" }}>
+            <label className="form-field rejection-reason-field">
                 Motivo del rechazo <span className="required-mark">*</span>
-              </label>
               <textarea
                 rows="3"
+                required
                 value={motivoRechazo}
                 onChange={(e) => setMotivoRechazo(e.target.value)}
                 placeholder="Explica por qué se rechaza este gasto..."
-                style={{
-                  width: "100%",
-                  padding: "10px",
-                  border: "1px solid #e9e8ef",
-                  borderRadius: "6px",
-                  fontSize: "10px",
-                  resize: "vertical",
-                  fontFamily: "inherit",
-                }}
               />
-            </div>
+            </label>
+            <InlineAlert type="info">El motivo quedará visible en el historial del gasto.</InlineAlert>
             <div className="modal-actions">
-              <button className="button button-secondary" onClick={() => setRejectModal(null)}>
+              <button type="button" className="button button-secondary" onClick={() => setRejectModal(null)}>
                 Cancelar
               </button>
               <button
+                type="button"
                 className="button button-outline-danger"
                 onClick={handleRechazar}
                 disabled={!motivoRechazo.trim() || actionLoading === rejectModal.id}
@@ -614,8 +607,7 @@ export default function AdminInbox({ announce }) {
                 {actionLoading === rejectModal.id ? "Rechazando..." : "Confirmar rechazo"}
               </button>
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
     </>
   );

@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import PublicBrand from "../components/PublicBrand.jsx";
+import InlineAlert from "../components/InlineAlert.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { canManageExpenses } from "../routes/ProtectedRoute.jsx";
 
@@ -129,7 +130,7 @@ export default function LoginPage() {
             >
               ¿Olvidaste tu contraseña?
             </button>
-            {error && <p className="login-error" role="alert">{error}</p>}
+            {error && <InlineAlert type="error">{error}</InlineAlert>}
             <button className="button button-primary login-submit" type="submit" disabled={isLoading}>
               {isLoading ? "Ingresando..." : "Continuar"} <ArrowRight size={16} />
             </button>

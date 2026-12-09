@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import PublicBrand from "../components/PublicBrand.jsx";
+import InlineAlert from "../components/InlineAlert.jsx";
 import { crearUsuario, fetchCongregaciones } from "../services/catalogoService.js";
 
 const INITIAL_FORM = {
@@ -227,7 +228,7 @@ export default function RegisterPage() {
                   </span>
                 </label>
               </div>
-              {formError && <p className="login-error" role="alert">{formError}</p>}
+              {formError && <InlineAlert type="error">{formError}</InlineAlert>}
               <button
                 className="button button-primary login-submit"
                 type="submit"
