@@ -19,7 +19,7 @@ export function normalizeUser(payload) {
   const role = source.rol ?? source.role ?? "";
 
   const user = {
-    id: source.id,
+    id: source.id ?? source.usuarioId,
     nombre: source.nombre,
     apellido: source.apellido,
     email: source.email,

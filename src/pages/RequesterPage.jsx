@@ -37,7 +37,18 @@ const INITIAL_FORM = {
 
 export default function RequesterPage({ announce }) {
   const { user } = useAuth();
-  const { gastos, loading: loadingGastos, cargarGasto, isSubmitting } = useGastos();
+  const {
+    gastos,
+    isLoading: loadingGastos,
+    cargarGasto,
+    fetchGastos,
+    isSubmitting,
+  } = useGastos();
+  const requesterId = user?.id ?? user?.usuarioId;
+  const myExpenses = gastos.filter((gasto) => {
+    const ownerId = gasto.usuarioId ?? gasto.usuario?.id;
+    return ownerId == null || String(ownerId) === String(requesterId);
+  });
 
   const [form, setForm] = useState({ ...INITIAL_FORM, congregacionId: user?.congregacionId || "" });
   const [receipt, setReceipt] = useState(null);
@@ -49,6 +60,13 @@ export default function RequesterPage({ announce }) {
   const [rubros, setRubros] = useState([]);
   const [congregaciones, setCongregaciones] = useState([]);
   const [loadingCongregaciones, setLoadingCongregaciones] = useState(true);
+
+  useEffect(() => {
+    if (requesterId == null) return;
+    fetchGastos({ usuarioId: requesterId }).catch((err) => {
+      if (announce) announce(err.message || "No se pudieron cargar tus gastos.", "error");
+    });
+  }, [announce, fetchGastos, requesterId]);
 
   // Load catalogs on mount
   useEffect(() => {
@@ -358,15 +376,15 @@ export default function RequesterPage({ announce }) {
           <div className="my-requests panel" id="mis-solicitudes">
             <div className="my-requests-heading">
               <div><h2>Mis gastos</h2><p>Seguimiento de tus solicitudes</p></div>
-              <span>{gastos.length}</span>
+              <span>{myExpenses.length}</span>
             </div>
             {loadingGastos ? (
               <div className="empty-state"><Loader2 size={22} className="spinning" /><strong>Cargando...</strong></div>
-            ) : gastos.length === 0 ? (
+            ) : myExpenses.length === 0 ? (
               <EmptyState title="Aún no tienes gastos" description="Cuando envíes uno, podrás seguir su estado aquí." />
             ) : (
               <div className="my-request-list">
-                {gastos.map((gasto) => (
+                {myExpenses.map((gasto) => (
                   <article className="my-request-item" key={gasto.id}>
                     <div className="my-request-top">
                       <strong>{gasto.concepto}</strong>
