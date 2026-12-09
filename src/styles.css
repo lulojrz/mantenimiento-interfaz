@@ -958,7 +958,7 @@ tbody tr:last-child td { border-bottom: none; }
   }
   .sidebar .main-nav .nav-link span { display: inline; }
   .sidebar .main-nav .nav-link.active::before { display: none; }
-  .main-area { min-width: 0; margin-left: 0; }
+  .main-area { min-width: 0; margin-left: 0; padding: 0; }
   .topbar {
     min-height: 58px;
     height: auto;
@@ -1014,7 +1014,7 @@ tbody tr:last-child td { border-bottom: none; }
   .topbar-actions { gap: 4px; }
   .mode-switch { gap: 2px; padding: 2px; }
   .icon-button { width: 30px; height: 30px; }
-  .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stats-grid { grid-template-columns: 1fr; }
   .stat-card { min-width: 0; }
   .public-header { gap: 7px; }
   .public-brand-name, .public-brand-divider { display: none; }
@@ -1039,15 +1039,6 @@ tbody tr:last-child td { border-bottom: none; }
   .nav-section-label, .tools-label { margin-top: 20px; }
   .nav-link { font-size: 11px; height: 38px; }
   .nav-link .muted-icon { font-size: 14px; }
-
-  .topbar { flex-direction: column; height: auto; padding: 15px; }
-  .topbar-actions { gap: 8px; margin-top: 10px; }
-
-  .stats-grid { grid-template-columns: repeat(2, 1fr); }
-  .stat-card { padding: 12px; }
-
-  .content-grid { grid-template-columns: 1fr; }
-  .page-content { padding: 15px 10px; }
 
   .table-scroll { overflow-x: auto; }
   .table-footer { flex-direction: column; align-items: flex-start; gap: 8px; }
@@ -1080,4 +1071,17 @@ tbody tr:last-child td { border-bottom: none; }
     padding: 15px;
     text-align: center;
   }
+}
+
+.toast { bottom: calc(68px + env(safe-area-inset-bottom, 0px)); }
+.install-app-prompt { bottom: calc(132px + env(safe-area-inset-bottom, 0px)); }
+.login-help { bottom: calc(56px + env(safe-area-inset-bottom, 0px)); }
+
+@media (max-width: 760px) {
+  .public-page { padding-bottom: calc(60px + env(safe-area-inset-bottom, 0px)); }
+  .login-form-side { padding-bottom: 100px; }
+}
+
+@media (max-width: 640px) {
+  .page-content, .workflow-content { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
 }
