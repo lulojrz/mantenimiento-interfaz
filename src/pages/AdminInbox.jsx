@@ -822,20 +822,29 @@ function GastoCard({ gasto, announce, onAprobar, onRechazar, onPagar, actionLoad
 
 function resolveReceiptUrl(path) {
   if (typeof path !== "string" || !path.trim()) return null;
-  try {
-    const value = path.trim();
-    const absoluteUrl = new URL(value);
-    return absoluteUrl.protocol === "http:" || absoluteUrl.protocol === "https:" ? absoluteUrl.href : null;
-  } catch {
-    if (!API_BASE_URL) return null;
-  }
+  const value = path.trim();
+  let url;
 
   try {
-    const url = new URL(path.trim(), `${API_BASE_URL}/`);
-    return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;
+    url = new URL(value);
   } catch {
-    return null;
+    if (!API_BASE_URL) return null;
+    try {
+      url = new URL(value, `${API_BASE_URL}/`);
+    } catch {
+      return null;
+    }
   }
+
+  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  const incorrectBucketPath = "/storage/v1/object/public/comprobantes/";
+  if (url.hostname.endsWith(".supabase.co") && url.pathname.includes(incorrectBucketPath)) {
+    url.pathname = url.pathname.replace(
+      incorrectBucketPath,
+      "/storage/v1/object/public/tickets/"
+    );
+  }
+  return url.href;
 }
 
 function Fact({ label, value }) {
