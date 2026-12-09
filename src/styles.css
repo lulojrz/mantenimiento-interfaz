@@ -1074,7 +1074,6 @@ tbody tr:last-child td { border-bottom: none; }
 }
 
 .toast { bottom: calc(68px + env(safe-area-inset-bottom, 0px)); }
-.install-app-prompt { bottom: calc(132px + env(safe-area-inset-bottom, 0px)); }
 .login-help { bottom: calc(56px + env(safe-area-inset-bottom, 0px)); }
 
 @media (max-width: 760px) {
