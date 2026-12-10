@@ -8,6 +8,7 @@ import {
   isSharedCongregation,
   isUserCongregation,
 } from "../utils/congregation.js";
+import { isCongregationTreasurer } from "../routes/ProtectedRoute.jsx";
 
 const GastoContext = createContext(null);
 
@@ -88,20 +89,24 @@ export function GastoProvider({ children }) {
       const congregacionPayload = await fetchCongregaciones();
       const congregaciones = getCongregationList(congregacionPayload);
       const userCongregation = congregaciones.find((congregation) => isUserCongregation(congregation, user));
-      const sharedCongregation = congregaciones.find(isSharedCongregation);
 
       if (!userCongregation || getCongregationId(userCongregation) == null) {
         throw new Error("No se encontró la congregación asociada a tu cuenta.");
       }
-      if (!sharedCongregation || getCongregationId(sharedCongregation) == null) {
-        throw new Error("No está configurada la congregación compartida «Todas las congregaciones».");
+      const congregationIds = [getCongregationId(userCongregation)];
+      const currentUserId = user?.id ?? user?.usuarioId;
+      const viewingOwnExpenses = currentUserId != null &&
+        String(filtros.usuarioId ?? "") === String(currentUserId);
+      if (!isCongregationTreasurer(user?.rol) || viewingOwnExpenses) {
+        const sharedCongregation = congregaciones.find(isSharedCongregation);
+        if (!sharedCongregation || getCongregationId(sharedCongregation) == null) {
+          throw new Error("No está configurada la congregación compartida «Todas las congregaciones».");
+        }
+        congregationIds.push(getCongregationId(sharedCongregation));
       }
 
-      const congregationIds = [...new Set([
-        getCongregationId(userCongregation),
-        getCongregationId(sharedCongregation),
-      ].map(String))];
-      const allowedCongregationIds = new Set(congregationIds);
+      const uniqueCongregationIds = [...new Set(congregationIds.map(String))];
+      const allowedCongregationIds = new Set(uniqueCongregationIds);
       const baseParams = new URLSearchParams();
       Object.entries(filtros).forEach(([key, value]) => {
         if (key !== "congregacionId" && value !== undefined && value !== null && String(value).trim() !== "") {
@@ -109,7 +114,7 @@ export function GastoProvider({ children }) {
         }
       });
 
-      const lists = await Promise.all(congregationIds.map(async (congregationId) => {
+      const lists = await Promise.all(uniqueCongregationIds.map(async (congregationId) => {
         const params = new URLSearchParams(baseParams);
         params.set("congregacionId", congregationId);
         const response = await apiRequest(`/gastos?${params.toString()}`, {
@@ -134,11 +139,7 @@ export function GastoProvider({ children }) {
             nombre: raw.congregacion?.nombre ?? raw.congregacionNombre,
           };
           const congregationId = getCongregationId(congregation);
-          if (
-            !allowedCongregationIds.has(String(congregationId ?? "")) &&
-            !isSharedCongregation(congregation) &&
-            !isUserCongregation(congregation, user)
-          ) {
+          if (!allowedCongregationIds.has(String(congregationId ?? ""))) {
             return false;
           }
           if (raw.id != null && seenExpenseIds.has(String(raw.id))) return false;

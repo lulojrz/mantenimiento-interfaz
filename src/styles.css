@@ -450,8 +450,8 @@ tbody tr:last-child td { border-bottom: none; }
 .receipt-label > span:nth-child(2) { display: flex; flex-direction: column; gap: 2px; }
 .receipt-label strong { color: #656477; font-size: 8px; font-weight: 600; }
 .receipt-label small { max-width: 200px; overflow: hidden; color: #9a99a7; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
-.receipt-label small a { color: #6b5bce; text-decoration: none; }
-.receipt-label small a:hover { text-decoration: underline; }
+.receipt-open-button { display: inline-flex; align-items: center; gap: 4px; padding: 0; color: #6b5bce; background: transparent; border: 0; font: inherit; text-decoration: none; }
+.receipt-open-button:hover { text-decoration: underline; }
 .receipt-ready { padding: 3px 6px; color: #4e9677; background: #eaf7f1; border-radius: 8px; font-size: 8px; }
 .request-actions { display: flex; align-items: center; justify-content: flex-end; gap: 7px; margin-left: auto; }
 .request-actions .button { height: 31px; padding: 0 10px; font-size: 9px; }

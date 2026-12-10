@@ -10,8 +10,7 @@ import { useAuth } from "../context/AuthContext.jsx";
 const EDITABLE_ROLES = [
   { value: "solicitante", label: "Solicitante" },
   { value: "tesorero_congregacion", label: "Tesorero de congregación" },
-  { value: "auditor", label: "Auditor" },
-  { value: "administrador", label: "Administrador" },
+  { value: "administrador_salon", label: "Administrador del salón" },
 ];
 
 const USER_FILTERS = [

@@ -24,12 +24,13 @@ import { escapeCsvCell } from "../utils/csv.js";
 import { useGastos } from "../context/GastosContext.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { fetchCongregaciones } from "../services/catalogoService.js";
-import { API_BASE_URL, AUTH_TOKEN_STORAGE_KEY } from "../services/apiClient.js";
-import { isCongregationTreasurer } from "../routes/ProtectedRoute.jsx";
+import { apiRequest } from "../services/apiClient.js";
+import { isAdministrator, isCongregationTreasurer } from "../routes/ProtectedRoute.jsx";
 import {
   canUseCongregation,
   getCongregationId,
   getCongregationList,
+  isUserCongregation,
 } from "../utils/congregation.js";
 
 const FILTER_TABS = [
@@ -42,6 +43,8 @@ const FILTER_TABS = [
 
 export default function AdminInbox({ announce }) {
   const { user } = useAuth();
+  const isTreasurer = isCongregationTreasurer(user?.rol);
+  const canManageActions = isAdministrator(user?.rol);
   const {
     gastos,
     isLoading,
@@ -75,7 +78,11 @@ export default function AdminInbox({ announce }) {
       .then((payload) => {
         if (isMounted) {
           setCongregaciones(
-            getCongregationList(payload).filter((congregation) => canUseCongregation(congregation, user))
+            getCongregationList(payload).filter((congregation) =>
+              isTreasurer
+                ? isUserCongregation(congregation, user)
+                : canUseCongregation(congregation, user)
+            )
           );
         }
       })
@@ -88,7 +95,7 @@ export default function AdminInbox({ announce }) {
     return () => {
       isMounted = false;
     };
-  }, [announce, user]);
+  }, [announce, isTreasurer, user]);
 
   // Filtro local rápido por pestaña de estado y buscador de texto
   const filteredGastos = useMemo(() => {
@@ -119,7 +126,7 @@ export default function AdminInbox({ announce }) {
   );
   const reportFileScope = reportCongregation
     ? `congregacion-${getCongregationId(reportCongregation)}`
-    : "propia-y-compartida";
+    : isTreasurer ? "mi-congregacion" : "propia-y-compartida";
   const reportGastos = useMemo(() => {
     if (reportCongregationId === "all") return filteredGastos;
     return filteredGastos.filter(
@@ -448,33 +455,28 @@ export default function AdminInbox({ announce }) {
   };
 
   const pendingTotal = stats.pendientes.count;
-  const isTreasurer = isCongregationTreasurer(user?.rol);
-  const isAllCongregationsManager = !isTreasurer;
-
   return (
     <>
       <PageHeading
         eyebrow="GESTIÓN DE GASTOS"
         title="Bandeja de gastos"
         description={isTreasurer
-          ? `Administra los gastos de ${user.congregacion} y los compartidos de todas las congregaciones.`
-          : isAllCongregationsManager
-            ? "Administra los gastos de tu congregación y los compartidos de todas las congregaciones."
-            : "Revisa, aprueba, rechaza y registra pagos de los gastos del equipo."}
+          ? `Consulta todos los gastos de ${user.congregacion}. También puedes registrar solicitudes en modo solicitante.`
+          : "Administra los gastos de tu congregación y los de todas las congregaciones."}
       />
 
       <section className="admin-welcome">
         <div className="welcome-icon"><UsersRound size={20} /></div>
         <div className="welcome-copy">
           <strong>
-            Hola, {user?.nombre}. Tienes {pendingTotal} {pendingTotal === 1 ? "gasto" : "gastos"} por revisar.
+            {isTreasurer
+              ? `Hola, ${user?.nombre}. Hay ${pendingTotal} ${pendingTotal === 1 ? "gasto pendiente" : "gastos pendientes"} en tu congregación.`
+              : `Hola, ${user?.nombre}. Tienes ${pendingTotal} ${pendingTotal === 1 ? "gasto" : "gastos"} por revisar.`}
           </strong>
           <p>
             {isTreasurer
-              ? `Se muestran solicitudes de ${user.congregacion} y de la categoría compartida.`
-              : isAllCongregationsManager
-                ? `Se muestran solicitudes de ${user.congregacion} y de la categoría compartida.`
-              : "Aprueba los gastos válidos y registra el pago cuando se haya realizado."}
+              ? `Vista de solo lectura: se muestran los gastos de ${user.congregacion}.`
+              : `Puedes aprobar, rechazar y registrar pagos de ${user.congregacion} y de Todas las congregaciones.`}
           </p>
         </div>
         <div className="welcome-total">
@@ -531,7 +533,9 @@ export default function AdminInbox({ announce }) {
             value={reportCongregationId}
             onChange={(event) => setReportCongregationId(event.target.value)}
           >
-            <option value="all">Mi congregación + Todas las congregaciones</option>
+            <option value="all">
+              {isTreasurer ? "Mi congregación" : "Mi congregación + Todas las congregaciones"}
+            </option>
             {congregaciones.map((congregation) => {
               const id = getCongregationId(congregation);
               return id == null ? null : (
@@ -573,7 +577,7 @@ export default function AdminInbox({ announce }) {
         <div className="inbox-heading">
           <div>
             <h2>Gastos registrados</h2>
-            <p>Gestiona cada gasto según su estado actual.</p>
+            <p>{isTreasurer ? "Consulta los gastos de tu congregación." : "Gestiona cada gasto según su estado actual."}</p>
           </div>
           <label className="inbox-search">
             <Search size={16} />
@@ -612,6 +616,7 @@ export default function AdminInbox({ announce }) {
                 key={gasto.id}
                 gasto={gasto}
                 announce={announce}
+                canManageActions={canManageActions}
                 onAprobar={handleAprobar}
                 onRechazar={(id, concepto) => {
                   setRejectModal({ id, concepto });
@@ -673,7 +678,7 @@ export default function AdminInbox({ announce }) {
   );
 }
 
-function GastoCard({ gasto, announce, onAprobar, onRechazar, onPagar, actionLoading }) {
+function GastoCard({ gasto, announce, canManageActions, onAprobar, onRechazar, onPagar, actionLoading }) {
   const beneficiarioNombre = gasto.beneficiarioNombre || "Beneficiario";
 
   const initials =
@@ -682,14 +687,9 @@ function GastoCard({ gasto, announce, onAprobar, onRechazar, onPagar, actionLoad
       : beneficiarioNombre.substring(0, 2).toLocaleUpperCase("es");
 
   const isProcessing = actionLoading === gasto.id;
-  const receiptUrl = resolveReceiptUrl(gasto.comprobantePath);
+  const hasReceipt = typeof gasto.comprobantePath === "string" && gasto.comprobantePath.trim();
 
   const handleOpenReceipt = async (event) => {
-    if (!receiptUrl) return;
-    const url = new URL(receiptUrl);
-    const apiOrigin = API_BASE_URL ? new URL(API_BASE_URL).origin : "";
-    if (url.origin !== apiOrigin) return;
-
     event.preventDefault();
     const previewWindow = window.open("about:blank", "_blank");
     if (!previewWindow) {
@@ -698,17 +698,17 @@ function GastoCard({ gasto, announce, onAprobar, onRechazar, onPagar, actionLoad
     }
 
     try {
-      const token = localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
-      const response = await fetch(url.href, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
+      const response = await apiRequest(`/gastos/${encodeURIComponent(gasto.id)}/comprobante`);
+      const payload = await response.json().catch(() => null);
       if (!response.ok) {
-        throw new Error("No se pudo abrir el comprobante.");
+        throw new Error(payload?.mensaje || "No se pudo abrir el comprobante.");
       }
 
-      const objectUrl = URL.createObjectURL(await response.blob());
-      previewWindow.location.replace(objectUrl);
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+      const signedUrl = new URL(payload?.signedUrl);
+      if (signedUrl.protocol !== "https:" && signedUrl.protocol !== "http:") {
+        throw new Error("El servidor devolvió un enlace de comprobante inválido.");
+      }
+      previewWindow.location.replace(signedUrl.href);
     } catch (error) {
       previewWindow.close();
       if (announce) announce(error.message || "No se pudo abrir el comprobante.", "error");
@@ -745,24 +745,14 @@ function GastoCard({ gasto, announce, onAprobar, onRechazar, onPagar, actionLoad
       </div>
 
       <div className="request-card-bottom">
-        {gasto.comprobantePath && (
+        {hasReceipt && (
           <div className="receipt-label">
             <FileCheck2 size={16} />
             <span>
               <strong>Comprobante</strong>
-              {receiptUrl ? (
-                <a
-                  href={receiptUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={handleOpenReceipt}
-                  style={{ display: "inline-flex", alignItems: "center", gap: "4px", color: "inherit", textDecoration: "underline" }}
-                >
-                  Ver archivo adjunto <ExternalLink size={12} />
-                </a>
-              ) : (
-                <small>{gasto.comprobantePath}</small>
-              )}
+              <button type="button" className="receipt-open-button" onClick={handleOpenReceipt}>
+                Ver archivo adjunto <ExternalLink size={12} />
+              </button>
             </span>
             <span className="receipt-ready">Adjunto</span>
           </div>
@@ -776,7 +766,7 @@ function GastoCard({ gasto, announce, onAprobar, onRechazar, onPagar, actionLoad
         )}
 
         <div className="request-actions">
-          {gasto.estado === "pendiente" && (
+          {canManageActions && gasto.estado === "pendiente" && (
             <>
               <button
                 className="button button-outline-danger"
@@ -795,7 +785,7 @@ function GastoCard({ gasto, announce, onAprobar, onRechazar, onPagar, actionLoad
             </>
           )}
 
-          {gasto.estado === "aprobado" && (
+          {canManageActions && gasto.estado === "aprobado" && (
             <button
               className="button button-paid"
               onClick={() => onPagar(gasto.id)}
@@ -818,33 +808,6 @@ function GastoCard({ gasto, announce, onAprobar, onRechazar, onPagar, actionLoad
       </div>
     </article>
   );
-}
-
-function resolveReceiptUrl(path) {
-  if (typeof path !== "string" || !path.trim()) return null;
-  const value = path.trim();
-  let url;
-
-  try {
-    url = new URL(value);
-  } catch {
-    if (!API_BASE_URL) return null;
-    try {
-      url = new URL(value, `${API_BASE_URL}/`);
-    } catch {
-      return null;
-    }
-  }
-
-  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-  const incorrectBucketPath = "/storage/v1/object/public/comprobantes/";
-  if (url.hostname.endsWith(".supabase.co") && url.pathname.includes(incorrectBucketPath)) {
-    url.pathname = url.pathname.replace(
-      incorrectBucketPath,
-      "/storage/v1/object/public/tickets/"
-    );
-  }
-  return url.href;
 }
 
 function Fact({ label, value }) {

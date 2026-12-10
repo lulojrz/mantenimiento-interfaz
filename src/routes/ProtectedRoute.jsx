@@ -23,11 +23,7 @@ function normalizeRole(role) {
 }
 
 export function isAdministrator(role) {
-  return normalizeRole(role).includes("admin");
-}
-
-export function isAuditor(role) {
-  return normalizeRole(role).includes("auditor");
+  return normalizeRole(role) === "administrador_salon";
 }
 
 export function isCongregationTreasurer(role) {
@@ -36,5 +32,5 @@ export function isCongregationTreasurer(role) {
 }
 
 export function canManageExpenses(role) {
-  return isAdministrator(role) || isAuditor(role) || isCongregationTreasurer(role);
+  return isAdministrator(role) || isCongregationTreasurer(role);
 }

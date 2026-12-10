@@ -29,6 +29,7 @@ export default function AppLayout({ announce, notice }) {
   const isRequester = location.pathname.startsWith("/solicitante");
   const canSwitchMode = canManageExpenses(user.rol);
   const canManageUsers = isAdministrator(user.rol);
+  const managementModeLabel = canManageUsers ? "Administrador" : "Tesorería";
   const fullName = `${user.nombre} ${user.apellido}`;
   const initials = `${user.nombre.charAt(0)}${user.apellido.charAt(0)}`.toLocaleUpperCase("es");
 
@@ -112,7 +113,7 @@ export default function AppLayout({ announce, notice }) {
             <div className="mode-switch" aria-label="Cambiar modo">
               {canSwitchMode && (
                 <button className={!isRequester ? "selected" : ""} onClick={() => changeMode("admin")} aria-pressed={!isRequester}>
-                  <ShieldCheck size={15} /><span>Administrador</span>
+                  <ShieldCheck size={15} /><span>{managementModeLabel}</span>
                 </button>
               )}
               {canSwitchMode ? (
