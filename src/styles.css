@@ -1253,9 +1253,20 @@ td, .expense-title-cell strong, .inbox-search input, .request-tabs button,
 .monthly-chart { min-height: 220px; display: flex; align-items: stretch; gap: 9px; overflow-x: auto; padding: 5px 2px 0; }
 .monthly-bar-column { min-width: 38px; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 7px; }
 .monthly-bar-value { max-width: 70px; overflow: hidden; color: #8b899a; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
-.monthly-bar-track { width: min(100%, 28px); height: 145px; display: flex; align-items: flex-end; overflow: hidden; background: #f5f3fa; border-radius: 5px 5px 2px 2px; }
-.monthly-bar-track span { width: 100%; min-height: 3px; background: linear-gradient(180deg, #9587ea, #6e5ed3); border-radius: 5px 5px 2px 2px; }
+.monthly-bar-track { width: min(100%, 28px); height: 145px; display: flex; flex-direction: column-reverse; overflow: hidden; background: #f5f3fa; border-radius: 5px 5px 2px 2px; }
+.monthly-bar-track .monthly-bar-segment { width: 100%; min-height: 2px; flex: 0 0 auto; border-radius: 2px; }
 .monthly-bar-column small { color: #8e8c9d; font-size: 8px; white-space: nowrap; }
+.monthly-state-legend { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 10px; }
+.monthly-state-legend span { display: inline-flex; align-items: center; gap: 5px; color: #77768a; font-size: 9px; }
+.monthly-state-legend i { width: 8px; height: 8px; border-radius: 2px; }
+.monthly-breakdown { overflow-x: auto; margin-top: 15px; border-top: 1px solid #efedf4; }
+.monthly-breakdown-row { min-width: 570px; display: grid; grid-template-columns: 105px repeat(4, minmax(100px, 1fr)); align-items: center; gap: 8px; padding: 9px 4px; border-bottom: 1px solid #f1f0f5; }
+.monthly-breakdown-header { color: #8d8b9b; font-size: 9px; }
+.monthly-breakdown-header strong:not(:first-child) { text-align: center; }
+.monthly-breakdown-row > strong { color: #59586d; font-size: 10px; text-transform: capitalize; }
+.monthly-breakdown-row > span { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.monthly-breakdown-row > span strong { color: #49485e; font-size: 10px; }
+.monthly-breakdown-row > span small { color: #9998a8; font-size: 8px; }
 
 @media (max-width: 760px) {
   .statistics-grid { grid-template-columns: 1fr; }

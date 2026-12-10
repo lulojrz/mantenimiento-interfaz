@@ -19,18 +19,21 @@ const STATE_COLORS = {
   rechazado: "#d27670",
 };
 
+const MONTHLY_STATES = ["pendiente", "aprobado", "rechazado", "pagado"];
+
 export default function StatisticsPage() {
   const [statistics, setStatistics] = useState(null);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const [appliedDates, setAppliedDates] = useState({ from: "", to: "" });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let active = true;
     const params = new URLSearchParams();
-    if (dateFrom) params.set("fechaDesde", dateFrom);
-    if (dateTo) params.set("fechaHasta", dateTo);
+    if (appliedDates.from) params.set("fechaDesde", appliedDates.from);
+    if (appliedDates.to) params.set("fechaHasta", appliedDates.to);
     setLoading(true);
     setError("");
 
@@ -48,10 +51,12 @@ export default function StatisticsPage() {
       });
 
     return () => { active = false; };
-  }, [dateFrom, dateTo]);
+  }, [appliedDates]);
 
   const monthlyData = useMemo(() => (statistics?.meses ?? []).slice(-12), [statistics]);
-  const maxAmount = Math.max(1, ...monthlyData.map((item) => Number(item.monto ?? 0)));
+  const maxAmount = Math.max(1, ...monthlyData.map((item) =>
+    Number(item.monto ?? 0)
+  ));
   const stateData = statistics?.estados ?? [];
 
   return (
@@ -59,7 +64,7 @@ export default function StatisticsPage() {
       <PageHeading
         eyebrow="ANÁLISIS"
         title="Estadísticas"
-        description="Resumen de gastos y evolución mensual dentro del alcance de tu congregación."
+        description="Consulta los montos y el estado de las solicitudes mes a mes dentro de tu alcance."
       />
 
       <section className="statistics-toolbar panel">
@@ -75,6 +80,18 @@ export default function StatisticsPage() {
           Hasta
           <input type="date" value={dateTo} min={dateFrom || undefined} max={today()} onChange={(event) => setDateTo(event.target.value)} />
         </label>
+        <button
+          type="button"
+          className="button button-primary"
+          onClick={() => setAppliedDates({ from: dateFrom, to: dateTo })}
+          disabled={
+            loading ||
+            (dateFrom && dateTo && dateFrom > dateTo) ||
+            (appliedDates.from === dateFrom && appliedDates.to === dateTo)
+          }
+        >
+          Aplicar filtros
+        </button>
       </section>
 
       {error && <InlineAlert type="error">{error}</InlineAlert>}
@@ -120,25 +137,77 @@ export default function StatisticsPage() {
 
             <article className="panel statistics-panel monthly-panel">
               <div className="statistics-panel-heading">
-                <div><h2>Evolución mensual</h2><p>Monto total por mes · últimos 12 meses disponibles</p></div>
+                <div><h2>Estados por mes</h2><p>Solicitudes por revisar, aprobadas, rechazadas y pagadas</p></div>
               </div>
               {monthlyData.length ? (
-                <div className="monthly-chart" role="img" aria-label="Gráfico de montos mensuales">
-                  {monthlyData.map((month) => {
-                    const amount = Number(month.monto ?? 0);
-                    const label = new Intl.DateTimeFormat("es", { month: "short", year: "2-digit" })
-                      .format(new Date(`${month.mes}-01T12:00:00`));
-                    return (
-                      <div className="monthly-bar-column" key={month.mes} title={`${label}: ${money(amount)} · ${month.cantidad} gastos`}>
-                        <span className="monthly-bar-value">{money(amount)}</span>
-                        <div className="monthly-bar-track">
-                          <span style={{ height: `${Math.max(3, (amount / maxAmount) * 100)}%` }} />
+                <>
+                  <div className="monthly-state-legend">
+                    {MONTHLY_STATES.map((state) => (
+                      <span key={state}>
+                        <i style={{ backgroundColor: STATE_COLORS[state] }} />
+                        {STATE_LABELS[state]}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="monthly-chart" role="img" aria-label="Monto mensual apilado por estado">
+                    {monthlyData.map((month) => {
+                      const amount = Number(month.monto ?? 0);
+                      const label = new Intl.DateTimeFormat("es", { month: "short", year: "2-digit" })
+                        .format(new Date(`${month.mes}-01T12:00:00`));
+                      const monthlyStates = month.estados ?? [];
+                      return (
+                        <div className="monthly-bar-column" key={month.mes}>
+                          <span className="monthly-bar-value">{money(amount)}</span>
+                          <div className="monthly-bar-track" title={`${label}: ${money(amount)} · ${month.cantidad} gastos`}>
+                            {MONTHLY_STATES.map((state) => {
+                              const stateValue = monthlyStates.find((item) => item.estado === state);
+                              const stateAmount = Number(stateValue?.monto ?? 0);
+                              if (stateAmount <= 0) return null;
+                              return (
+                                <span
+                                  className="monthly-bar-segment"
+                                  key={state}
+                                  title={`${STATE_LABELS[state]}: ${stateValue.cantidad} · ${money(stateAmount)}`}
+                                  style={{
+                                    height: `${(stateAmount / maxAmount) * 100}%`,
+                                    backgroundColor: STATE_COLORS[state],
+                                  }}
+                                />
+                              );
+                            })}
+                          </div>
+                          <small>{label}</small>
                         </div>
-                        <small>{label}</small>
-                      </div>
-                    );
-                  })}
-                </div>
+                      );
+                    })}
+                  </div>
+                  <div className="monthly-breakdown" role="table" aria-label="Detalle mensual por estado">
+                    <div className="monthly-breakdown-row monthly-breakdown-header" role="row">
+                      <strong role="columnheader">Mes</strong>
+                      {MONTHLY_STATES.map((state) => (
+                        <strong role="columnheader" key={state}>{STATE_LABELS[state]}</strong>
+                      ))}
+                    </div>
+                    {monthlyData.map((month) => {
+                      const label = new Intl.DateTimeFormat("es", { month: "short", year: "numeric" })
+                        .format(new Date(`${month.mes}-01T12:00:00`));
+                      return (
+                        <div className="monthly-breakdown-row" role="row" key={month.mes}>
+                          <strong role="rowheader">{label}</strong>
+                          {MONTHLY_STATES.map((state) => {
+                            const value = month.estados?.find((item) => item.estado === state);
+                            return (
+                              <span role="cell" key={state}>
+                                <strong>{value?.cantidad ?? 0}</strong>
+                                <small>{money(Number(value?.monto ?? 0))}</small>
+                              </span>
+                            );
+                          })}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
               ) : (
                 <p className="statistics-empty">No hay datos mensuales para el período seleccionado.</p>
               )}

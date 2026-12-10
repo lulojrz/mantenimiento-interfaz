@@ -86,7 +86,7 @@ export default function AdminInbox({ announce }) {
       q: query,
     }).catch((err) => {
       if (announce) announce(err.message || "Error al cargar los gastos.", "error");
-    }), query ? 250 : 0);
+    }), 250);
     return () => window.clearTimeout(timeout);
   }, [fetchGastos, fechaDesde, fechaHasta, activeFilter, query, page, announce]);
 
@@ -96,7 +96,7 @@ export default function AdminInbox({ announce }) {
     if (fechaDesde) params.set("fechaDesde", fechaDesde);
     if (fechaHasta) params.set("fechaHasta", fechaHasta);
     const queryParams = params.toString();
-    apiRequest(`/gastos/estadisticas${queryParams ? `?${queryParams}` : ""}`)
+    const timeout = window.setTimeout(() => apiRequest(`/gastos/estadisticas${queryParams ? `?${queryParams}` : ""}`)
       .then(async (response) => {
         const payload = await response.json().catch(() => null);
         if (!response.ok) throw new Error(payload?.mensaje || "No se pudieron cargar las estadísticas.");
@@ -104,8 +104,11 @@ export default function AdminInbox({ announce }) {
       })
       .catch((err) => {
         if (active && announce) announce(err.message || "No se pudieron cargar las estadísticas.", "error");
-      });
-    return () => { active = false; };
+      }), 250);
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+    };
   }, [fechaDesde, fechaHasta, announce]);
 
   useEffect(() => {
