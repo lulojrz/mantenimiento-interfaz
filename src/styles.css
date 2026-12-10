@@ -1171,3 +1171,32 @@ tbody tr:last-child td { border-bottom: none; }
   .button { padding-right: 10px; padding-left: 10px; }
   .expense-modal, .account-dialog { padding-right: 14px; padding-left: 14px; }
 }
+
+.page-heading p { font-size: 13px; }
+.eyebrow, .stat-label, .panel-heading p, .inbox-heading p, .form-panel-heading p,
+.my-requests-heading p, .report-intro p, .welcome-copy p { font-size: 11px; }
+.stat-foot, .muted-text, .chart-legend, .category-row, .category-row strong,
+.report-period, .requester-meta > span, .request-description p, .completed-note,
+.account-details dt, .account-details dd { font-size: 10px; }
+th { font-size: 9px; }
+td, .expense-title-cell strong, .inbox-search input, .request-tabs button,
+.requester-meta strong, .request-fact strong, .receipt-label strong,
+.receipt-open-button, .form-field, .form-field input, .form-field select { font-size: 11px; }
+.category-pill, .status-pill, .workflow-status, .receipt-ready, .request-fact span,
+.table-count, .filter-button { font-size: 9px; }
+.report-period select { font-size: 11px; }
+.account-profile-heading strong { font-size: 12px; }
+
+@media (max-width: 640px) {
+  .eyebrow, .stat-label, .panel-heading p, .inbox-heading p, .form-panel-heading p,
+  .my-requests-heading p, .report-intro p, .welcome-copy p { font-size: 12px; }
+  .stat-foot, .muted-text, .chart-legend, .category-row, .category-row strong,
+  .requester-meta > span, .request-description p, .completed-note,
+  .account-details dt, .account-details dd { font-size: 11px; }
+  th, .category-pill, .status-pill, .workflow-status, .receipt-ready,
+  .request-fact span, .table-count, .filter-button { font-size: 10px; }
+  td, .expense-title-cell strong, .inbox-search input, .request-tabs button,
+  .requester-meta strong, .request-fact strong, .receipt-label strong,
+  .receipt-open-button { font-size: 12px; }
+  .report-period select { font-size: 16px; }
+}

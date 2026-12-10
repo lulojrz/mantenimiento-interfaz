@@ -1,14 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { apiRequest, AUTH_TOKEN_STORAGE_KEY } from "../services/apiClient.js";
-import { fetchCongregaciones } from "../services/catalogoService.js";
 import { useAuth } from "./AuthContext.jsx";
-import {
-  getCongregationId,
-  getCongregationList,
-  isSharedCongregation,
-  isUserCongregation,
-} from "../utils/congregation.js";
-import { isCongregationTreasurer } from "../routes/ProtectedRoute.jsx";
 
 const GastoContext = createContext(null);
 
@@ -86,75 +78,38 @@ export function GastoProvider({ children }) {
     const requestGeneration = sessionGeneration.current;
     setIsLoading(true);
     try {
-      const congregacionPayload = await fetchCongregaciones();
-      const congregaciones = getCongregationList(congregacionPayload);
-      const userCongregation = congregaciones.find((congregation) => isUserCongregation(congregation, user));
-
-      if (!userCongregation || getCongregationId(userCongregation) == null) {
-        throw new Error("No se encontró la congregación asociada a tu cuenta.");
-      }
-      const congregationIds = [getCongregationId(userCongregation)];
-      const currentUserId = user?.id ?? user?.usuarioId;
-      const viewingOwnExpenses = currentUserId != null &&
-        String(filtros.usuarioId ?? "") === String(currentUserId);
-      if (!isCongregationTreasurer(user?.rol) || viewingOwnExpenses) {
-        const sharedCongregation = congregaciones.find(isSharedCongregation);
-        if (!sharedCongregation || getCongregationId(sharedCongregation) == null) {
-          throw new Error("No está configurada la congregación compartida «Todas las congregaciones».");
-        }
-        congregationIds.push(getCongregationId(sharedCongregation));
-      }
-
-      const uniqueCongregationIds = [...new Set(congregationIds.map(String))];
-      const allowedCongregationIds = new Set(uniqueCongregationIds);
       const baseParams = new URLSearchParams();
       Object.entries(filtros).forEach(([key, value]) => {
-        if (key !== "congregacionId" && value !== undefined && value !== null && String(value).trim() !== "") {
+        if (value !== undefined && value !== null && String(value).trim() !== "") {
           baseParams.append(key, value);
         }
       });
 
-      const lists = await Promise.all(uniqueCongregationIds.map(async (congregationId) => {
-        const params = new URLSearchParams(baseParams);
-        params.set("congregacionId", congregationId);
-        const response = await apiRequest(`/gastos?${params.toString()}`, {
-          method: "GET",
-          headers: getAuthHeaders(),
-        });
-        const payload = await response.json().catch(() => null);
-        if (!response.ok) {
-          throw new Error(getErrorMessage(payload, "No se pudieron obtener los gastos."));
-        }
-        return Array.isArray(payload) ? payload : [];
-      }));
+      const query = baseParams.toString();
+      const response = await apiRequest(`/gastos${query ? `?${query}` : ""}`, {
+        method: "GET",
+        headers: getAuthHeaders(),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(getErrorMessage(payload, "No se pudieron obtener los gastos."));
+      }
+      if (!Array.isArray(payload)) {
+        throw new Error("El servidor devolvió una lista de gastos inválida.");
+      }
 
       if (requestGeneration !== sessionGeneration.current) return [];
 
-      const seenExpenseIds = new Set();
-      const listaNormalizada = lists.flat()
-        .filter((raw) => {
-          if (!raw) return false;
-          const congregation = {
-            id: raw.congregacion?.id ?? raw.congregacionId,
-            nombre: raw.congregacion?.nombre ?? raw.congregacionNombre,
-          };
-          const congregationId = getCongregationId(congregation);
-          if (!allowedCongregationIds.has(String(congregationId ?? ""))) {
-            return false;
-          }
-          if (raw.id != null && seenExpenseIds.has(String(raw.id))) return false;
-          if (raw.id != null) seenExpenseIds.add(String(raw.id));
-          return true;
-        })
-          .map(normalizeGasto)
-          .filter(Boolean);
+      const listaNormalizada = payload
+        .map(normalizeGasto)
+        .filter(Boolean);
 
       setGastos(listaNormalizada);
       return listaNormalizada;
     } finally {
       if (requestGeneration === sessionGeneration.current) setIsLoading(false);
     }
-  }, [user?.congregacion, user?.congregacionId, user?.rol]);
+  }, []);
 
   // 2. Obtener detalle de un gasto por ID
   const fetchGastoPorId = useCallback(async (id) => {
