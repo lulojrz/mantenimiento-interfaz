@@ -53,6 +53,7 @@ function normalizeGasto(raw) {
 export function GastoProvider({ children }) {
   const { isAuthenticated, user } = useAuth();
   const sessionGeneration = useRef(0);
+  const fetchRequestId = useRef(0);
   const roleKey = typeof user?.rol === "string" ? user.rol : user?.rol?.nombre ?? "";
   const sessionScope = isAuthenticated
     ? `${user?.id ?? ""}:${roleKey}:${user?.congregacionId ?? ""}`
@@ -62,13 +63,23 @@ export function GastoProvider({ children }) {
   const [gastoSeleccionado, setGastoSeleccionado] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [pagination, setPagination] = useState({
+    page: 0,
+    size: 20,
+    totalElements: 0,
+    totalPages: 0,
+    first: true,
+    last: true,
+  });
 
   useEffect(() => {
     if (previousSessionScope.current === sessionScope) return;
     previousSessionScope.current = sessionScope;
     sessionGeneration.current += 1;
+    fetchRequestId.current += 1;
     setGastos([]);
     setGastoSeleccionado(null);
+    setPagination({ page: 0, size: 20, totalElements: 0, totalPages: 0, first: true, last: true });
     setIsLoading(false);
     setIsSubmitting(false);
   }, [sessionScope]);
@@ -76,10 +87,12 @@ export function GastoProvider({ children }) {
   // 1. Listar gastos con filtros opcionales (estado, rubroId, congregacionId, usuarioId, fechaDesde, fechaHasta)
   const fetchGastos = useCallback(async (filtros = {}) => {
     const requestGeneration = sessionGeneration.current;
+    const requestId = ++fetchRequestId.current;
     setIsLoading(true);
     try {
+      const requestParams = { page: 0, size: 20, ...filtros };
       const baseParams = new URLSearchParams();
-      Object.entries(filtros).forEach(([key, value]) => {
+      Object.entries(requestParams).forEach(([key, value]) => {
         if (value !== undefined && value !== null && String(value).trim() !== "") {
           baseParams.append(key, value);
         }
@@ -94,21 +107,72 @@ export function GastoProvider({ children }) {
       if (!response.ok) {
         throw new Error(getErrorMessage(payload, "No se pudieron obtener los gastos."));
       }
-      if (!Array.isArray(payload)) {
-        throw new Error("El servidor devolvió una lista de gastos inválida.");
-      }
+      const content = Array.isArray(payload) ? payload : payload?.content;
+      if (!Array.isArray(content)) throw new Error("El servidor devolvió una lista de gastos inválida.");
 
-      if (requestGeneration !== sessionGeneration.current) return [];
+      if (requestGeneration !== sessionGeneration.current || requestId !== fetchRequestId.current) return [];
 
-      const listaNormalizada = payload
+      const listaNormalizada = content
         .map(normalizeGasto)
         .filter(Boolean);
 
       setGastos(listaNormalizada);
+      setPagination(Array.isArray(payload) ? {
+        page: Number(requestParams.page) || 0,
+        size: Number(requestParams.size) || 20,
+        totalElements: listaNormalizada.length,
+        totalPages: 1,
+        first: true,
+        last: true,
+      } : {
+        page: payload.number ?? Number(requestParams.page) ?? 0,
+        size: payload.size ?? Number(requestParams.size) ?? 20,
+        totalElements: payload.totalElements ?? listaNormalizada.length,
+        totalPages: payload.totalPages ?? 1,
+        first: payload.first ?? true,
+        last: payload.last ?? true,
+      });
       return listaNormalizada;
     } finally {
-      if (requestGeneration === sessionGeneration.current) setIsLoading(false);
+      if (requestGeneration === sessionGeneration.current && requestId === fetchRequestId.current) setIsLoading(false);
     }
+  }, []);
+
+  const fetchAllGastos = useCallback(async (filtros = {}) => {
+    const size = 100;
+    const params = new URLSearchParams();
+    Object.entries({ ...filtros, page: 0, size }).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && String(value).trim() !== "") {
+        params.set(key, value);
+      }
+    });
+    const response = await apiRequest(`/gastos?${params.toString()}`, {
+      method: "GET",
+      headers: getAuthHeaders(),
+    });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(getErrorMessage(payload, "No se pudieron obtener los gastos."));
+    const pageContent = Array.isArray(payload) ? payload : payload?.content;
+    if (!Array.isArray(pageContent)) throw new Error("El servidor devolvió una lista de gastos inválida.");
+
+    const results = [...pageContent];
+    const totalPages = Array.isArray(payload) ? 1 : Number(payload.totalPages ?? 1);
+    for (let page = 1; page < totalPages; page += 1) {
+      const pageParams = new URLSearchParams(params);
+      pageParams.set("page", String(page));
+      const pageResponse = await apiRequest(`/gastos?${pageParams.toString()}`, {
+        method: "GET",
+        headers: getAuthHeaders(),
+      });
+      const pagePayload = await pageResponse.json().catch(() => null);
+      if (!pageResponse.ok) {
+        throw new Error(getErrorMessage(pagePayload, "No se pudieron obtener todos los gastos para exportar."));
+      }
+      const nextContent = Array.isArray(pagePayload) ? pagePayload : pagePayload?.content;
+      if (!Array.isArray(nextContent)) throw new Error("El servidor devolvió una página de gastos inválida.");
+      results.push(...nextContent);
+    }
+    return results.map(normalizeGasto).filter(Boolean);
   }, []);
 
   // 2. Obtener detalle de un gasto por ID
@@ -261,10 +325,12 @@ export function GastoProvider({ children }) {
   const value = useMemo(
     () => ({
       gastos,
+      pagination,
       gastoSeleccionado,
       isLoading,
       isSubmitting,
       fetchGastos,
+      fetchAllGastos,
       fetchGastoPorId,
       cargarGasto,
       aprobarGasto,
@@ -274,10 +340,12 @@ export function GastoProvider({ children }) {
     }),
     [
       gastos,
+      pagination,
       gastoSeleccionado,
       isLoading,
       isSubmitting,
       fetchGastos,
+      fetchAllGastos,
       fetchGastoPorId,
       cargarGasto,
       aprobarGasto,

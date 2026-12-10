@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Check, Edit3, Loader2, Save, Search, ShieldCheck, UserRound, UsersRound, X } from "lucide-react";
 import EmptyState from "../components/EmptyState.jsx";
 import InlineAlert from "../components/InlineAlert.jsx";
 import Modal from "../components/Modal.jsx";
 import PageHeading from "../components/PageHeading.jsx";
+import PaginationControls from "../components/PaginationControls.jsx";
 import { activarUsuario, actualizarUsuario, fetchUsuarios } from "../services/catalogoService.js";
 import { useAuth } from "../context/AuthContext.jsx";
 
@@ -18,15 +19,6 @@ const USER_FILTERS = [
   { key: "inactive", label: "Pendientes de activar" },
   { key: "active", label: "Activos" },
 ];
-
-function unwrapUsers(payload) {
-  if (Array.isArray(payload)) return payload;
-  if (Array.isArray(payload?.usuarios)) return payload.usuarios;
-  if (Array.isArray(payload?.data)) return payload.data;
-  if (Array.isArray(payload?.data?.usuarios)) return payload.data.usuarios;
-  if (Array.isArray(payload?.data?.content)) return payload.data.content;
-  throw new Error("La respuesta del servidor no contiene una lista de usuarios válida.");
-}
 
 function getActiveState(value) {
   if (value === true || value === 1 || value === "true") return true;
@@ -55,52 +47,47 @@ export default function AdminUsersPage() {
   const [editingUser, setEditingUser] = useState(null);
   const [editForm, setEditForm] = useState(null);
   const [savingUserId, setSavingUserId] = useState(null);
+  const [page, setPage] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+  const [totalUsers, setTotalUsers] = useState(0);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const requestId = useRef(0);
 
   useEffect(() => {
     let isMounted = true;
-    fetchUsuarios()
+    const currentRequestId = ++requestId.current;
+    const timeout = window.setTimeout(() => {
+      setLoading(true);
+      const activeState = activeFilter === "active" ? true : activeFilter === "inactive" ? false : undefined;
+      fetchUsuarios({ page, size: 20, activo: activeState, q: query })
       .then((payload) => {
-        if (isMounted) setUsers(unwrapUsers(payload));
+        if (!isMounted || currentRequestId !== requestId.current) return;
+        if (!Array.isArray(payload?.content)) {
+          throw new Error("La respuesta del servidor no contiene una página de usuarios válida.");
+        }
+        setUsers(payload.content);
+        setTotalPages(payload.totalPages ?? 0);
+        setTotalUsers(payload.totalElements ?? payload.content.length);
       })
       .catch((loadError) => {
-        if (isMounted) setError(loadError.message || "No se pudieron cargar los usuarios.");
+        if (isMounted && currentRequestId === requestId.current) {
+          setError(loadError.message || "No se pudieron cargar los usuarios.");
+        }
       })
       .finally(() => {
-        if (isMounted) setLoading(false);
+        if (isMounted && currentRequestId === requestId.current) setLoading(false);
       });
+    }, query ? 250 : 0);
 
     return () => {
       isMounted = false;
+      window.clearTimeout(timeout);
     };
-  }, []);
+  }, [page, activeFilter, query, refreshKey]);
 
   const activeCount = users.filter((user) => getActiveState(user.activo) === true).length;
   const inactiveCount = users.filter((user) => getActiveState(user.activo) === false).length;
-
-  const filteredUsers = useMemo(() => {
-    const normalizedQuery = query.trim().toLocaleLowerCase("es");
-    return users.filter((user) => {
-      const activeState = getActiveState(user.activo);
-      if (activeFilter === "inactive" && activeState !== false) return false;
-      if (activeFilter === "active" && activeState !== true) return false;
-      if (!normalizedQuery) return true;
-      const congregation = typeof user.congregacion === "object"
-        ? user.congregacion?.nombre
-        : user.congregacion;
-      const searchable = [
-        getUserName(user),
-        user.email,
-        user.telefono,
-        user.alias ?? user.aliasHabitual ?? "",
-        user.rol?.nombre ?? user.rol,
-        congregation ?? user.congregacionNombre,
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLocaleLowerCase("es");
-      return searchable.includes(normalizedQuery);
-    });
-  }, [users, activeFilter, query]);
+  const filteredUsers = users;
 
   const handleActivate = async (user) => {
     const userId = user.id ?? user.usuarioId;
@@ -114,13 +101,7 @@ export default function AdminUsersPage() {
     setNotice("");
     try {
       await activarUsuario(userId);
-      setUsers((currentUsers) =>
-        currentUsers.map((currentUser) =>
-          (currentUser.id ?? currentUser.usuarioId) === userId
-            ? { ...currentUser, activo: true }
-            : currentUser
-        )
-      );
+      setRefreshKey((current) => current + 1);
       setNotice(`La cuenta de ${getUserName(user)} quedó activa.`);
     } catch (activationError) {
       setError(activationError.message || "No se pudo activar el usuario.");
@@ -178,6 +159,7 @@ export default function AdminUsersPage() {
             : currentUserItem
         )
       );
+      setRefreshKey((current) => current + 1);
       setNotice(`Se actualizaron los datos de ${changes.nombre} ${changes.apellido}.`);
       setEditingUser(null);
       setEditForm(null);
@@ -199,15 +181,18 @@ export default function AdminUsersPage() {
       <section className="user-admin-summary">
         <div className="user-summary-card">
           <span className="user-summary-icon"><UsersRound size={18} /></span>
-          <span><small>Usuarios registrados</small><strong>{users.length}</strong></span>
+          <span>
+            <small>{query ? "Resultados" : activeFilter === "active" ? "Cuentas activas" : activeFilter === "inactive" ? "Pendientes de activar" : "Usuarios registrados"}</small>
+            <strong>{totalUsers}</strong>
+          </span>
         </div>
         <div className="user-summary-card">
           <span className="user-summary-icon pending"><UserRound size={18} /></span>
-          <span><small>Pendientes de activar</small><strong>{inactiveCount}</strong></span>
+          <span><small>Pendientes en esta página</small><strong>{inactiveCount}</strong></span>
         </div>
         <div className="user-summary-card">
           <span className="user-summary-icon active"><ShieldCheck size={18} /></span>
-          <span><small>Cuentas activas</small><strong>{activeCount}</strong></span>
+          <span><small>Activos en esta página</small><strong>{activeCount}</strong></span>
         </div>
       </section>
 
@@ -221,7 +206,7 @@ export default function AdminUsersPage() {
             <Search size={16} />
             <input
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => { setQuery(event.target.value); setPage(0); }}
               placeholder="Buscar por nombre, correo o congregación"
               aria-label="Buscar usuarios"
             />
@@ -236,10 +221,9 @@ export default function AdminUsersPage() {
               role="tab"
               aria-selected={activeFilter === key}
               className={activeFilter === key ? "active" : ""}
-              onClick={() => setActiveFilter(key)}
+              onClick={() => { setActiveFilter(key); setPage(0); }}
             >
               {label}
-              {key === "inactive" && inactiveCount > 0 && <span>{inactiveCount}</span>}
             </button>
           ))}
         </div>
@@ -284,6 +268,7 @@ export default function AdminUsersPage() {
                           </span>
                           <span><strong>{getUserName(user)}</strong><small>{user.email || "Sin correo"}</small></span>
                         </div>
+                        <PaginationControls page={page} totalPages={totalPages} totalElements={totalUsers} onPageChange={setPage} />
                       </td>
                       <td>{user.alias ?? user.aliasHabitual ??  "—"}</td>
                       <td>{congregation || user.congregacionNombre || "—"}</td>

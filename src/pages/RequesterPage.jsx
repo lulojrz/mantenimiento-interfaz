@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import EmptyState from "../components/EmptyState.jsx";
 import InlineAlert from "../components/InlineAlert.jsx";
+import PaginationControls from "../components/PaginationControls.jsx";
 import PageHeading from "../components/PageHeading.jsx";
 import StatusBadge from "../components/StatusBadge.jsx";
 import { formatDate, money, today } from "../utils/format.js";
@@ -39,12 +40,14 @@ export default function RequesterPage({ announce }) {
   const { user } = useAuth();
   const {
     gastos,
+    pagination,
     isLoading: loadingGastos,
     cargarGasto,
     fetchGastos,
     isSubmitting,
   } = useGastos();
   const requesterId = user?.id ?? user?.usuarioId;
+  const [expensesPage, setExpensesPage] = useState(0);
   const myExpenses = gastos.filter((gasto) => {
     const ownerId = gasto.usuarioId ?? gasto.usuario?.id;
     return ownerId == null || String(ownerId) === String(requesterId);
@@ -63,10 +66,10 @@ export default function RequesterPage({ announce }) {
 
   useEffect(() => {
     if (requesterId == null) return;
-    fetchGastos({ usuarioId: requesterId }).catch((err) => {
+    fetchGastos({ usuarioId: requesterId, page: expensesPage, size: 20 }).catch((err) => {
       if (announce) announce(err.message || "No se pudieron cargar tus gastos.", "error");
     });
-  }, [announce, fetchGastos, requesterId]);
+  }, [announce, fetchGastos, requesterId, expensesPage]);
 
   // Load catalogs on mount
   useEffect(() => {
@@ -376,7 +379,7 @@ export default function RequesterPage({ announce }) {
           <div className="my-requests panel" id="mis-solicitudes">
             <div className="my-requests-heading">
               <div><h2>Mis gastos</h2><p>Seguimiento de tus solicitudes</p></div>
-              <span>{myExpenses.length}</span>
+              <span>{pagination.totalElements}</span>
             </div>
             {loadingGastos ? (
               <div className="empty-state"><Loader2 size={22} className="spinning" /><strong>Cargando...</strong></div>
@@ -400,6 +403,14 @@ export default function RequesterPage({ announce }) {
                   </article>
                 ))}
               </div>
+            )}
+            {!loadingGastos && (
+              <PaginationControls
+                page={pagination.page}
+                totalPages={pagination.totalPages}
+                totalElements={pagination.totalElements}
+                onPageChange={setExpensesPage}
+              />
             )}
           </div>
         </aside>

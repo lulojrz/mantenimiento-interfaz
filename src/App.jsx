@@ -8,6 +8,7 @@ import RequesterPage from "./pages/RequesterPage.jsx";
 import WelcomePage from "./pages/WelcomePage.jsx";
 import RegisterPage from "./pages/RegisterPage.jsx";
 import AdminUsersPage from "./pages/AdminUsersPage.jsx";
+import StatisticsPage from "./pages/StatisticsPage.jsx";
 import ProtectedRoute from "./routes/ProtectedRoute.jsx";
 import { useAuth } from "./context/AuthContext.jsx";
 import InstallAppPrompt from "./components/InstallAppPrompt.jsx";
@@ -50,6 +51,7 @@ export default function App() {
         <Route element={<ProtectedRoute requiredRole="expense-manager" />}>
           <Route element={<AppLayout announce={announce} notice={notice} />}>
             <Route path="/admin" element={<AdminInbox user={user} announce={announce} />} />
+            <Route path="/admin/estadisticas" element={<StatisticsPage />} />
             <Route element={<ProtectedRoute requiredRole="admin" />}>
               <Route path="/admin/usuarios" element={<AdminUsersPage />} />
             </Route>

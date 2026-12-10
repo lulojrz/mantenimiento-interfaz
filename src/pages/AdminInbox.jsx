@@ -9,6 +9,7 @@ import {
   FileCheck2,
   FileDown,
   HandCoins,
+  History,
   Loader2,
   Search,
   UsersRound,
@@ -18,6 +19,7 @@ import EmptyState from "../components/EmptyState.jsx";
 import InlineAlert from "../components/InlineAlert.jsx";
 import Modal from "../components/Modal.jsx";
 import PageHeading from "../components/PageHeading.jsx";
+import PaginationControls from "../components/PaginationControls.jsx";
 import StatusBadge from "../components/StatusBadge.jsx";
 import { formatDate, formatDateTime, money, today } from "../utils/format.js";
 import { escapeCsvCell } from "../utils/csv.js";
@@ -47,8 +49,10 @@ export default function AdminInbox({ announce }) {
   const canManageActions = isAdministrator(user?.rol);
   const {
     gastos,
+    pagination,
     isLoading,
     fetchGastos,
+    fetchAllGastos,
     aprobarGasto,
     rechazarGasto,
     pagarGasto,
@@ -59,6 +63,12 @@ export default function AdminInbox({ announce }) {
   const [actionLoading, setActionLoading] = useState(null);
   const [rejectModal, setRejectModal] = useState(null);
   const [motivoRechazo, setMotivoRechazo] = useState("");
+  const [page, setPage] = useState(0);
+  const [historyModal, setHistoryModal] = useState(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState("");
+  const [historyEntries, setHistoryEntries] = useState([]);
+  const [serverStats, setServerStats] = useState(null);
 
   // Filtro de período (se envía directo al backend para aprovechar los índices de MySQL)
   const [fechaDesde, setFechaDesde] = useState("");
@@ -67,10 +77,36 @@ export default function AdminInbox({ announce }) {
   const [congregaciones, setCongregaciones] = useState([]);
 
   useEffect(() => {
-    fetchGastos({ fechaDesde, fechaHasta }).catch((err) => {
+    const timeout = window.setTimeout(() => fetchGastos({
+      page,
+      size: 20,
+      fechaDesde,
+      fechaHasta,
+      estado: activeFilter === "all" ? undefined : activeFilter,
+      q: query,
+    }).catch((err) => {
       if (announce) announce(err.message || "Error al cargar los gastos.", "error");
-    });
-  }, [fetchGastos, fechaDesde, fechaHasta, announce]);
+    }), query ? 250 : 0);
+    return () => window.clearTimeout(timeout);
+  }, [fetchGastos, fechaDesde, fechaHasta, activeFilter, query, page, announce]);
+
+  useEffect(() => {
+    let active = true;
+    const params = new URLSearchParams();
+    if (fechaDesde) params.set("fechaDesde", fechaDesde);
+    if (fechaHasta) params.set("fechaHasta", fechaHasta);
+    const queryParams = params.toString();
+    apiRequest(`/gastos/estadisticas${queryParams ? `?${queryParams}` : ""}`)
+      .then(async (response) => {
+        const payload = await response.json().catch(() => null);
+        if (!response.ok) throw new Error(payload?.mensaje || "No se pudieron cargar las estadísticas.");
+        if (active) setServerStats(payload);
+      })
+      .catch((err) => {
+        if (active && announce) announce(err.message || "No se pudieron cargar las estadísticas.", "error");
+      });
+    return () => { active = false; };
+  }, [fechaDesde, fechaHasta, announce]);
 
   useEffect(() => {
     let isMounted = true;
@@ -97,29 +133,7 @@ export default function AdminInbox({ announce }) {
     };
   }, [announce, isTreasurer, user]);
 
-  // Filtro local rápido por pestaña de estado y buscador de texto
-  const filteredGastos = useMemo(() => {
-    return gastos.filter((g) => {
-      if (activeFilter !== "all" && g.estado !== activeFilter) return false;
-
-      if (query) {
-        const searchText = [
-          g.concepto,
-          g.beneficiarioNombre,
-          g.rubroNombre,
-          g.congregacionNombre,
-          String(g.id),
-        ]
-          .filter(Boolean)
-          .join(" ")
-          .toLocaleLowerCase("es");
-
-        if (!searchText.includes(query.toLocaleLowerCase("es"))) return false;
-      }
-
-      return true;
-    });
-  }, [gastos, activeFilter, query]);
+  const filteredGastos = gastos;
 
   const reportCongregation = congregaciones.find(
     (congregation) => String(getCongregationId(congregation)) === reportCongregationId
@@ -127,37 +141,21 @@ export default function AdminInbox({ announce }) {
   const reportFileScope = reportCongregation
     ? `congregacion-${getCongregationId(reportCongregation)}`
     : isTreasurer ? "mi-congregacion" : "propia-y-compartida";
-  const reportGastos = useMemo(() => {
-    if (reportCongregationId === "all") return filteredGastos;
-    return filteredGastos.filter(
-      (gasto) => String(gasto.congregacionId ?? gasto.congregacion?.id ?? "") === reportCongregationId
-    );
-  }, [filteredGastos, reportCongregationId]);
-
-  // Estadísticas sobre los gastos del período cargado
   const stats = useMemo(() => {
-    const pendientes = gastos.filter((g) => g.estado === "pendiente");
-    const aprobados = gastos.filter((g) => g.estado === "aprobado");
-    const pagados = gastos.filter((g) => g.estado === "pagado");
-    const rechazados = gastos.filter((g) => g.estado === "rechazado");
-
+    const states = serverStats?.estados ?? [];
+    const getState = (name) => states.find((item) => item.estado === name);
+    const pending = getState("pendiente");
+    const approved = getState("aprobado");
+    const paid = getState("pagado");
+    const rejected = getState("rechazado");
     return {
-      pendientes: {
-        count: pendientes.length,
-        total: pendientes.reduce((s, g) => s + g.monto, 0),
-      },
-      aprobados: {
-        count: aprobados.length,
-        total: aprobados.reduce((s, g) => s + g.monto, 0),
-      },
-      pagados: {
-        count: pagados.length,
-        total: pagados.reduce((s, g) => s + g.monto, 0),
-      },
-      rechazados: { count: rechazados.length },
-      total: gastos.reduce((s, g) => s + g.monto, 0),
+      pendientes: { count: pending?.cantidad ?? 0, total: Number(pending?.monto ?? 0) },
+      aprobados: { count: approved?.cantidad ?? 0, total: Number(approved?.monto ?? 0) },
+      pagados: { count: paid?.cantidad ?? 0, total: Number(paid?.monto ?? 0) },
+      rechazados: { count: rejected?.cantidad ?? 0 },
+      total: Number(serverStats?.totalMonto ?? 0),
     };
-  }, [gastos]);
+  }, [serverStats]);
 
   // Acciones conectadas al JWT (ya no requieren enviar user.id por parámetro)
   const handleAprobar = async (id) => {
@@ -199,8 +197,37 @@ export default function AdminInbox({ announce }) {
     }
   };
 
+  const loadReportGastos = () => fetchAllGastos({
+    estado: activeFilter === "all" ? undefined : activeFilter,
+    q: query,
+    fechaDesde,
+    fechaHasta,
+    congregacionId: reportCongregationId === "all" ? undefined : reportCongregationId,
+  });
+
+  const openHistory = async (gasto) => {
+    setHistoryModal(gasto);
+    setHistoryEntries([]);
+    setHistoryError("");
+    setHistoryLoading(true);
+    try {
+      const response = await apiRequest(`/gastos/${encodeURIComponent(gasto.id)}/historial`);
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || !Array.isArray(payload)) {
+        throw new Error(payload?.mensaje || "No se pudo cargar el historial del gasto.");
+      }
+      setHistoryEntries(payload);
+    } catch (error) {
+      setHistoryError(error.message || "No se pudo cargar el historial del gasto.");
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+
   // Exportar CSV con trazabilidad completa
-  const generateReport = () => {
+  const generateReport = async () => {
+    try {
+    const reportGastos = await loadReportGastos();
     const rows = [
       [
         "ID",
@@ -244,10 +271,14 @@ export default function AdminInbox({ announce }) {
     a.click();
     URL.revokeObjectURL(url);
     if (announce) announce("Reporte descargado.");
+    } catch (error) {
+      if (announce) announce(error.message || "No se pudo generar el reporte CSV.", "error");
+    }
   };
 
   const generatePdfReport = async () => {
     try {
+      const reportGastos = await loadReportGastos();
       const [{ jsPDF }, { default: autoTable }] = await Promise.all([
         import("jspdf"),
         import("jspdf-autotable"),
@@ -548,14 +579,14 @@ export default function AdminInbox({ announce }) {
           <input
             type="date"
             value={fechaDesde}
-            onChange={(e) => setFechaDesde(e.target.value)}
+            onChange={(e) => { setFechaDesde(e.target.value); setPage(0); }}
             style={{ fontSize: "10px", padding: "5px 8px", border: "1px solid #e9e8ef", borderRadius: "6px", color: "#555" }}
           />
           <span style={{ color: "#aaa", fontSize: "9px" }}>a</span>
           <input
             type="date"
             value={fechaHasta}
-            onChange={(e) => setFechaHasta(e.target.value)}
+            onChange={(e) => { setFechaHasta(e.target.value); setPage(0); }}
             max={today()}
             style={{ fontSize: "10px", padding: "5px 8px", border: "1px solid #e9e8ef", borderRadius: "6px", color: "#555" }}
           />
@@ -565,7 +596,6 @@ export default function AdminInbox({ announce }) {
           <button
             className="button button-secondary"
             onClick={generatePdfReport}
-            disabled={reportGastos.length === 0}
             aria-label="Exportar gastos filtrados a PDF"
           >
             <FileDown size={14} /> Exportar PDF
@@ -583,7 +613,7 @@ export default function AdminInbox({ announce }) {
             <Search size={16} />
             <input
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => { setQuery(event.target.value); setPage(0); }}
               placeholder="Buscar por concepto, usuario o rubro..."
             />
           </label>
@@ -596,7 +626,7 @@ export default function AdminInbox({ announce }) {
               role="tab"
               aria-selected={activeFilter === key}
               className={activeFilter === key ? "active" : ""}
-              onClick={() => setActiveFilter(key)}
+              onClick={() => { setActiveFilter(key); setPage(0); }}
             >
               {label}
               {key === "pendiente" && pendingTotal > 0 && <span>{pendingTotal}</span>}
@@ -617,6 +647,7 @@ export default function AdminInbox({ announce }) {
                 gasto={gasto}
                 announce={announce}
                 canManageActions={canManageActions}
+                onOpenHistory={openHistory}
                 onAprobar={handleAprobar}
                 onRechazar={(id, concepto) => {
                   setRejectModal({ id, concepto });
@@ -634,7 +665,58 @@ export default function AdminInbox({ announce }) {
             )}
           </div>
         )}
+        {!isLoading && (
+          <PaginationControls
+            page={pagination.page}
+            totalPages={pagination.totalPages}
+            totalElements={pagination.totalElements}
+            onPageChange={setPage}
+          />
+        )}
       </section>
+
+      {historyModal && (
+        <Modal
+          onClose={() => setHistoryModal(null)}
+          labelledBy="expense-history-title"
+          className="expense-modal history-dialog"
+        >
+          <div className="modal-heading">
+            <div>
+              <span className="modal-kicker">AUDITORÍA</span>
+              <h2 id="expense-history-title">Historial del gasto</h2>
+              <p>{historyModal.concepto} · #{historyModal.id}</p>
+            </div>
+            <button type="button" className="icon-button" onClick={() => setHistoryModal(null)} aria-label="Cerrar historial">
+              <X size={18} />
+            </button>
+          </div>
+          {historyLoading ? (
+            <div className="empty-state"><Loader2 size={20} className="spinning" /><strong>Cargando historial...</strong></div>
+          ) : historyError ? (
+            <InlineAlert type="error">{historyError}</InlineAlert>
+          ) : historyEntries.length === 0 ? (
+            <EmptyState title="Sin movimientos" description="Todavía no hay acciones registradas para este gasto." />
+          ) : (
+            <ol className="history-timeline">
+              {historyEntries.map((entry) => (
+                <li key={entry.id}>
+                  <span className="history-marker" />
+                  <div>
+                    <strong>
+                      {entry.estadoAnterior
+                        ? `${entry.estadoAnterior} a ${entry.estadoNuevo}`
+                        : entry.estadoNuevo || entry.accion || "Actualización"}
+                    </strong>
+                    <p>{entry.actorNombre || "Usuario"}{entry.motivo ? ` · ${entry.motivo}` : ""}</p>
+                    <time>{entry.creadoEn ? formatDateTime(entry.creadoEn) : "Fecha no disponible"}</time>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+        </Modal>
+      )}
 
       {rejectModal && (
         <Modal onClose={() => setRejectModal(null)} labelledBy="reject-expense-title" className="expense-modal">
@@ -678,7 +760,7 @@ export default function AdminInbox({ announce }) {
   );
 }
 
-function GastoCard({ gasto, announce, canManageActions, onAprobar, onRechazar, onPagar, actionLoading }) {
+function GastoCard({ gasto, announce, canManageActions, onAprobar, onRechazar, onPagar, onOpenHistory, actionLoading }) {
   const beneficiarioNombre = gasto.beneficiarioNombre || "Beneficiario";
 
   const initials =
@@ -766,6 +848,9 @@ function GastoCard({ gasto, announce, canManageActions, onAprobar, onRechazar, o
         )}
 
         <div className="request-actions">
+          <button type="button" className="button button-secondary history-action" onClick={() => onOpenHistory(gasto)}>
+            <History size={14} /> Historial
+          </button>
           {canManageActions && gasto.estado === "pendiente" && (
             <>
               <button

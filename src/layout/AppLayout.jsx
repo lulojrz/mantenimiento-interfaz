@@ -1,6 +1,7 @@
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   Bell,
+  ChartNoAxesCombined,
   ChevronDown,
   FileText,
   LayoutDashboard,
@@ -17,6 +18,7 @@ import { useAuth } from "../context/AuthContext.jsx";
 import { canManageExpenses, isAdministrator } from "../routes/ProtectedRoute.jsx";
 import Modal from "../components/Modal.jsx";
 import Toast from "../components/Toast.jsx";
+import { apiRequest } from "../services/apiClient.js";
 
 export default function AppLayout({ announce, notice }) {
   const location = useLocation();
@@ -26,6 +28,9 @@ export default function AppLayout({ announce, notice }) {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
   const isRequester = location.pathname.startsWith("/solicitante");
   const canSwitchMode = canManageExpenses(user.rol);
   const canManageUsers = isAdministrator(user.rol);
@@ -37,6 +42,54 @@ export default function AppLayout({ announce, notice }) {
   const closeSession = () => {
     logout();
     navigate("/login", { replace: true });
+  };
+
+  const loadNotifications = useCallback(async () => {
+    setNotificationsLoading(true);
+    try {
+      const response = await apiRequest("/notificaciones");
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(payload?.mensaje || "No se pudieron cargar las notificaciones.");
+      setNotifications(Array.isArray(payload?.notificaciones) ? payload.notificaciones : []);
+      setUnreadCount(Number(payload?.noLeidas ?? 0));
+    } finally {
+      setNotificationsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadNotifications().catch((error) => {
+      if (announce) announce(error.message || "No se pudieron cargar las notificaciones.", "error");
+    });
+  }, [loadNotifications, announce]);
+
+  const markNotificationRead = async (notification) => {
+    if (!notification.leida) {
+      try {
+        const response = await apiRequest(`/notificaciones/${encodeURIComponent(notification.id)}/leida`, { method: "PATCH" });
+        if (!response.ok) throw new Error("No se pudo marcar la notificación como leída.");
+        setNotifications((current) => current.map((item) =>
+          item.id === notification.id ? { ...item, leida: true } : item
+        ));
+        setUnreadCount((count) => Math.max(0, count - 1));
+      } catch (error) {
+        if (announce) announce(error.message || "No se pudo actualizar la notificación.", "error");
+        return;
+      }
+    }
+    setNotificationsOpen(false);
+    navigate(canSwitchMode ? "/admin" : "/solicitante");
+  };
+
+  const markAllNotificationsRead = async () => {
+    try {
+      const response = await apiRequest("/notificaciones/leidas", { method: "PATCH" });
+      if (!response.ok) throw new Error("No se pudieron marcar las notificaciones como leídas.");
+      setNotifications((current) => current.map((item) => ({ ...item, leida: true })));
+      setUnreadCount(0);
+    } catch (error) {
+      if (announce) announce(error.message || "No se pudieron actualizar las notificaciones.", "error");
+    }
   };
 
   return (
@@ -84,6 +137,11 @@ export default function AppLayout({ announce, notice }) {
               <UsersRound size={18} /><span>Administrar usuarios</span>
             </NavLink>
           )}
+          {!isRequester && canSwitchMode && (
+            <NavLink to="/admin/estadisticas" className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
+              <ChartNoAxesCombined size={18} /><span>Estadísticas</span>
+            </NavLink>
+          )}
           {isRequester ? (
             <a className="nav-link" href="#mis-solicitudes"><FileText size={18} /><span>Mis solicitudes</span></a>
           ) : (
@@ -128,21 +186,50 @@ export default function AppLayout({ announce, notice }) {
             <button
               type="button"
               className="icon-button notification-button"
-              aria-label="Notificaciones"
+              aria-label={unreadCount ? `Notificaciones, ${unreadCount} sin leer` : "Notificaciones"}
               aria-expanded={notificationsOpen}
               aria-controls="notifications-menu"
               onClick={() => {
-                setNotificationsOpen((open) => !open);
+                const opening = !notificationsOpen;
+                setNotificationsOpen(opening);
                 setUserMenuOpen(false);
+                if (opening) {
+                  loadNotifications().catch((error) => {
+                    if (announce) announce(error.message || "No se pudieron cargar las notificaciones.", "error");
+                  });
+                }
               }}
             >
               <Bell size={18} />
+              {unreadCount > 0 && <span className="notification-count">{unreadCount > 99 ? "99+" : unreadCount}</span>}
             </button>
             {notificationsOpen && (
               <div className="topbar-popover notification-popover" id="notifications-menu">
-                <strong>Notificaciones</strong>
-                <p>No tienes notificaciones nuevas.</p>
-                <span>Te avisaremos cuando haya novedades sobre tus gastos.</span>
+                <div className="notification-heading">
+                  <strong>Notificaciones</strong>
+                  {unreadCount > 0 && <button type="button" onClick={markAllNotificationsRead}>Marcar todas leídas</button>}
+                </div>
+                {notificationsLoading ? (
+                  <p>Cargando notificaciones...</p>
+                ) : notifications.length ? (
+                  <ul className="notification-list">
+                    {notifications.map((notification) => (
+                      <li key={notification.id}>
+                        <button
+                          type="button"
+                          className={notification.leida ? "notification-item is-read" : "notification-item"}
+                          onClick={() => markNotificationRead(notification)}
+                        >
+                          <strong>{notification.titulo}</strong>
+                          <span>{notification.mensaje}</span>
+                          <small>{notification.creadoEn ? new Date(notification.creadoEn).toLocaleString("es") : ""}</small>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p>No tienes notificaciones nuevas.</p>
+                )}
               </div>
             )}
             <button

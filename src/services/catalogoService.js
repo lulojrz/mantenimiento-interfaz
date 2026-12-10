@@ -18,8 +18,11 @@ export async function fetchCongregaciones() {
   return response.json();
 }
 
-export async function fetchUsuarios() {
-  const response = await apiRequest("/usuarios");
+export async function fetchUsuarios({ page = 0, size = 20, activo, q } = {}) {
+  const params = new URLSearchParams({ page: String(page), size: String(size) });
+  if (activo !== undefined && activo !== null) params.set("activo", String(activo));
+  if (q?.trim()) params.set("q", q.trim());
+  const response = await apiRequest(`/usuarios?${params.toString()}`);
   if (!response.ok) {
     const err = await response.json().catch(() => null);
     throw new Error(err?.message || err?.error || "Error al obtener los usuarios.");
