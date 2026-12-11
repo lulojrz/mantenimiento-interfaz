@@ -114,7 +114,7 @@ export default function AdminInbox({ announce }) {
     };
   }, [fechaDesde, fechaHasta, announce]);
 
-  useEffect(() => {
+ /* useEffect(() => {
     let isMounted = true;
     fetchCongregaciones()
       .then((payload) => {
@@ -137,7 +137,7 @@ export default function AdminInbox({ announce }) {
     return () => {
       isMounted = false;
     };
-  }, [announce, isTreasurer, user]);
+  }, [announce, isTreasurer, user]);*/
 
   useEffect(() => {
     if (reportCongregationId === "all") {
