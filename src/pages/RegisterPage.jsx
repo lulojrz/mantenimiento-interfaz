@@ -21,7 +21,7 @@ const INITIAL_FORM = {
   apellido: "",
   email: "",
   telefono: "",
-  congregacionId: {id:""},
+  congregacionId: { id: "" },
   password: "",
   confirmPassword: "",
 };
@@ -193,11 +193,16 @@ export default function RegisterPage() {
                       <option value="">
                         {loadingCongregaciones ? "Cargando congregaciones..." : "Selecciona tu congregación"}
                       </option>
-                      {congregaciones.map((congregacion) => (
-                        <option key={congregacion.id} value={congregacion.id}>
-                          {congregacion.nombre}
-                        </option>
-                      ))}
+                      {congregaciones
+                        .filter(
+                          (congregacion) =>
+                            congregacion.nombre?.trim().toLowerCase() !== "todas las congregaciones"
+                        )
+                        .map((congregacion) => (
+                          <option key={congregacion.id} value={congregacion.id}>
+                            {congregacion.nombre}
+                          </option>
+                        ))}
                     </select>
                   </span>
                 </label>
