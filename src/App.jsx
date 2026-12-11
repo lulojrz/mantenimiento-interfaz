@@ -9,9 +9,15 @@ import WelcomePage from "./pages/WelcomePage.jsx";
 import RegisterPage from "./pages/RegisterPage.jsx";
 import AdminUsersPage from "./pages/AdminUsersPage.jsx";
 import StatisticsPage from "./pages/StatisticsPage.jsx";
-import ProtectedRoute from "./routes/ProtectedRoute.jsx";
+import ProtectedRoute, { canManageExpenses } from "./routes/ProtectedRoute.jsx";
 import { useAuth } from "./context/AuthContext.jsx";
 import InstallAppPrompt from "./components/InstallAppPrompt.jsx";
+
+function HomeRoute() {
+  const { isAuthenticated, user } = useAuth();
+  if (!isAuthenticated) return <WelcomePage />;
+  return <Navigate to={canManageExpenses(user.rol) ? "/admin" : "/solicitante"} replace />;
+}
 
 export default function App() {
   const [notice, setNotice] = useState(null);
@@ -40,7 +46,7 @@ export default function App() {
   return (
     <>
       <Routes>
-        <Route path="/" element={<WelcomePage />} />
+        <Route path="/" element={<HomeRoute />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/registro" element={<RegisterPage />} />
         <Route element={<ProtectedRoute />}>
