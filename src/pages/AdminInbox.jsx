@@ -69,6 +69,9 @@ export default function AdminInbox({ announce }) {
   const [historyError, setHistoryError] = useState("");
   const [historyEntries, setHistoryEntries] = useState([]);
   const [serverStats, setServerStats] = useState(null);
+  const [reportStats, setReportStats] = useState(null);
+  const [reportStatsLoading, setReportStatsLoading] = useState(false);
+  const [exportingFormat, setExportingFormat] = useState(null);
 
   // Filtro de período (se envía directo al backend para aprovechar los índices de MySQL)
   const [fechaDesde, setFechaDesde] = useState("");
@@ -136,6 +139,39 @@ export default function AdminInbox({ announce }) {
     };
   }, [announce, isTreasurer, user]);
 
+  useEffect(() => {
+    if (reportCongregationId === "all") {
+      setReportStats(null);
+      setReportStatsLoading(false);
+      return undefined;
+    }
+
+    let active = true;
+    const params = new URLSearchParams({ congregacionId: reportCongregationId });
+    if (fechaDesde) params.set("fechaDesde", fechaDesde);
+    if (fechaHasta) params.set("fechaHasta", fechaHasta);
+    setReportStatsLoading(true);
+    setReportStats(null);
+    const timeout = window.setTimeout(() => {
+      apiRequest(`/gastos/estadisticas?${params.toString()}`)
+        .then(async (response) => {
+          const payload = await response.json().catch(() => null);
+          if (!response.ok) throw new Error(payload?.mensaje || "No se pudo cargar el resumen del reporte.");
+          if (active) setReportStats(payload);
+        })
+        .catch((err) => {
+          if (active && announce) announce(err.message || "No se pudo cargar el resumen del reporte.", "error");
+        })
+        .finally(() => {
+          if (active) setReportStatsLoading(false);
+        });
+    }, 250);
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+    };
+  }, [reportCongregationId, fechaDesde, fechaHasta, announce]);
+
   const filteredGastos = gastos;
 
   const reportCongregation = congregaciones.find(
@@ -144,6 +180,7 @@ export default function AdminInbox({ announce }) {
   const reportFileScope = reportCongregation
     ? `congregacion-${getCongregationId(reportCongregation)}`
     : isTreasurer ? "mi-congregacion" : "propia-y-compartida";
+  const reportSummary = reportCongregationId === "all" ? serverStats : reportStats;
   const stats = useMemo(() => {
     const states = serverStats?.estados ?? [];
     const getState = (name) => states.find((item) => item.estado === name);
@@ -229,6 +266,7 @@ export default function AdminInbox({ announce }) {
 
   // Exportar CSV con trazabilidad completa
   const generateReport = async () => {
+    setExportingFormat("csv");
     try {
     const reportGastos = await loadReportGastos();
     const rows = [
@@ -276,10 +314,13 @@ export default function AdminInbox({ announce }) {
     if (announce) announce("Reporte descargado.");
     } catch (error) {
       if (announce) announce(error.message || "No se pudo generar el reporte CSV.", "error");
+    } finally {
+      setExportingFormat(null);
     }
   };
 
   const generatePdfReport = async () => {
+    setExportingFormat("pdf");
     try {
       const reportGastos = await loadReportGastos();
       const [{ jsPDF }, { default: autoTable }] = await Promise.all([
@@ -485,6 +526,8 @@ export default function AdminInbox({ announce }) {
       if (announce) announce("Reporte PDF descargado.");
     } catch (error) {
       if (announce) announce(error.message || "No se pudo generar el reporte PDF.", "error");
+    } finally {
+      setExportingFormat(null);
     }
   };
 
@@ -593,17 +636,101 @@ export default function AdminInbox({ announce }) {
             max={today()}
             style={{ fontSize: "10px", padding: "5px 8px", border: "1px solid #e9e8ef", borderRadius: "6px", color: "#555" }}
           />
-          <button className="button button-secondary" onClick={generateReport} style={{ marginLeft: "8px" }}>
-            <Download size={14} /> Exportar CSV
+          <button
+            className="button button-secondary"
+            onClick={generateReport}
+            style={{ marginLeft: "8px" }}
+            disabled={exportingFormat !== null}
+          >
+            {exportingFormat === "csv" ? <Loader2 size={14} className="spinning" /> : <Download size={14} />}
+            {exportingFormat === "csv" ? "Preparando..." : "Exportar CSV"}
           </button>
           <button
             className="button button-secondary"
             onClick={generatePdfReport}
             aria-label="Exportar gastos filtrados a PDF"
+            disabled={exportingFormat !== null}
           >
-            <FileDown size={14} /> Exportar PDF
+            {exportingFormat === "pdf" ? <Loader2 size={14} className="spinning" /> : <FileDown size={14} />}
+            {exportingFormat === "pdf" ? "Preparando..." : "Exportar PDF"}
           </button>
         </div>
+      </section>
+
+      <section className="report-preview panel" aria-label="Vista previa del reporte">
+        <div className="report-preview-heading">
+          <div>
+            <span className="report-preview-kicker">VISTA PREVIA</span>
+            <h2>Resumen del período</h2>
+            <p>
+              {reportCongregation?.nombre ?? reportCongregation?.name ?? (isTreasurer ? user.congregacion : "Tu congregación y Todas las congregaciones")}
+              {` · ${fechaDesde ? formatDate(fechaDesde) : "Cualquier fecha"} a ${fechaHasta ? formatDate(fechaHasta) : "Cualquier fecha"}`}
+            </p>
+          </div>
+          {reportSummary && (
+            <div className="report-preview-total">
+              <strong>{money(Number(reportSummary.totalMonto ?? 0))}</strong>
+              <span>{reportSummary.totalGastos ?? 0} gastos incluidos</span>
+            </div>
+          )}
+        </div>
+
+        {reportStatsLoading || !reportSummary ? (
+          <div className="report-preview-loading">
+            {reportStatsLoading ? (
+              <><Loader2 size={17} className="spinning" /> Cargando resumen...</>
+            ) : (
+              "El resumen aparecerá cuando se carguen los datos."
+            )}
+          </div>
+        ) : (
+          <>
+            <div className="report-status-cards">
+              {FILTER_TABS.filter((tab) => tab.key !== "all").map((tab) => {
+                const state = reportSummary.estados?.find((item) => item.estado === tab.key);
+                return (
+                  <article className={`report-status-card report-status-${tab.key}`} key={tab.key}>
+                    <span>{tab.label}</span>
+                    <strong>{state?.cantidad ?? 0}</strong>
+                    <small>{money(Number(state?.monto ?? 0))}</small>
+                  </article>
+                );
+              })}
+            </div>
+            <div className="report-monthly-wrap">
+              <div className="report-monthly-heading">
+                <strong>Desglose mensual</strong>
+                <span>Últimos 6 meses con actividad · cantidad y monto</span>
+              </div>
+              {(reportSummary.meses ?? []).length ? (
+                <div className="report-monthly-table" role="table" aria-label="Desglose mensual del reporte">
+                  <div className="report-monthly-row report-monthly-header" role="row">
+                    <strong role="columnheader">Mes</strong>
+                    {FILTER_TABS.filter((tab) => tab.key !== "all").map((tab) => (
+                      <strong role="columnheader" key={tab.key}>{tab.label}</strong>
+                    ))}
+                  </div>
+                  {reportSummary.meses.slice(-6).map((month) => (
+                    <div className="report-monthly-row" role="row" key={month.mes}>
+                      <strong role="rowheader">{new Intl.DateTimeFormat("es", { month: "short", year: "numeric" }).format(new Date(`${month.mes}-01T12:00:00`))}</strong>
+                      {FILTER_TABS.filter((tab) => tab.key !== "all").map((tab) => {
+                        const state = month.estados?.find((item) => item.estado === tab.key);
+                        return (
+                          <span role="cell" key={tab.key}>
+                            <strong>{state?.cantidad ?? 0}</strong>
+                            <small>{money(Number(state?.monto ?? 0))}</small>
+                          </span>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="report-empty">No hay movimientos en el período seleccionado.</p>
+              )}
+            </div>
+          </>
+        )}
       </section>
 
       <section className="inbox-panel panel">

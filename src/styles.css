@@ -234,6 +234,37 @@ tbody tr:last-child td { border-bottom: none; }
 .report-card > strong { color: #323146; font: 700 22px "Manrope", sans-serif; }
 .report-list { margin-top: 17px; padding: 18px 20px 4px; }
 .report-list .panel-heading { margin-bottom: 10px; }
+.report-preview { margin: 0 0 16px; padding: 18px; }
+.report-preview-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.report-preview-kicker { color: #8171d7; font-size: 8px; font-weight: 700; letter-spacing: .8px; }
+.report-preview-heading h2 { margin: 5px 0 4px; color: #38374d; font: 700 14px "Manrope", sans-serif; }
+.report-preview-heading p { margin: 0; color: #8d8c9c; font-size: 9px; }
+.report-preview-total { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.report-preview-total strong { color: #3a3850; font: 700 17px "Manrope", sans-serif; }
+.report-preview-total span { color: #9291a1; font-size: 9px; }
+.report-preview-loading { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 74px; color: #9291a1; font-size: 10px; }
+.report-status-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin: 16px 0 19px; }
+.report-status-card { min-width: 0; display: flex; flex-direction: column; gap: 5px; padding: 11px 12px; background: #f7f6fb; border: 1px solid #efedf4; border-radius: 8px; }
+.report-status-card > span { color: #858497; font-size: 9px; }
+.report-status-card > strong { color: #45445a; font: 700 18px "Manrope", sans-serif; }
+.report-status-card > small { overflow: hidden; color: #9291a1; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.report-status-pendiente { border-top: 2px solid #dda04f; }
+.report-status-aprobado { border-top: 2px solid #7766df; }
+.report-status-pagado { border-top: 2px solid #4ca486; }
+.report-status-rechazado { border-top: 2px solid #d27670; }
+.report-monthly-wrap { border-top: 1px solid #efedf4; padding-top: 13px; }
+.report-monthly-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 5px; }
+.report-monthly-heading strong { color: #555469; font-size: 10px; }
+.report-monthly-heading span { color: #9a99a8; font-size: 8px; }
+.report-monthly-table { overflow-x: auto; }
+.report-monthly-row { min-width: 590px; display: grid; grid-template-columns: 105px repeat(4, minmax(105px, 1fr)); align-items: center; gap: 8px; padding: 9px 3px; border-bottom: 1px solid #f1f0f5; }
+.report-monthly-header { color: #898899; font-size: 9px; }
+.report-monthly-header strong:not(:first-child) { text-align: center; }
+.report-monthly-row > strong { color: #59586d; font-size: 10px; text-transform: capitalize; }
+.report-monthly-row > span { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.report-monthly-row > span strong { color: #49485e; font-size: 10px; }
+.report-monthly-row > span small { color: #9998a8; font-size: 8px; }
+.report-empty { margin: 14px 0 4px; color: #9998a8; font-size: 10px; }
 
 .modal-backdrop { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; overflow-y: auto; padding: 18px; background: #25233c70; backdrop-filter: blur(5px); overscroll-behavior: contain; }
 .expense-modal { width: min(100%, 470px); max-height: min(90vh, 700px); overflow-y: auto; overscroll-behavior: contain; padding: 24px; background: #fff; border: 1px solid #f0eef5; border-radius: 16px; box-shadow: 0 22px 70px #17142c35; animation: modal-in .18s ease-out; }
@@ -1277,6 +1308,13 @@ td, .expense-title-cell strong, .inbox-search input, .request-tabs button,
   .pagination-controls { align-items: flex-start; flex-direction: column; }
   .pagination-controls > div { width: 100%; }
   .pagination-controls .button { flex: 1; justify-content: center; }
+  .report-preview { padding: 14px 12px; }
+  .report-preview-heading { flex-direction: column; }
+  .report-preview-total { align-items: flex-start; }
+  .report-status-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+  .report-status-card { padding: 9px; }
+  .report-status-card > strong { font-size: 16px; }
+  .report-monthly-heading { align-items: flex-start; flex-direction: column; gap: 4px; }
   .statistics-summary { grid-template-columns: 1fr; gap: 8px; }
   .statistics-toolbar label { flex: 1; flex-direction: column; align-items: flex-start; }
   .statistics-toolbar input { width: 100%; }

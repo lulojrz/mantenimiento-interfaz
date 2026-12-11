@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Bell,
   ChartNoAxesCombined,
@@ -31,6 +31,7 @@ export default function AppLayout({ announce, notice }) {
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
+  const notificationsFetchedAt = useRef(0);
   const isRequester = location.pathname.startsWith("/solicitante");
   const canSwitchMode = canManageExpenses(user.rol);
   const canManageUsers = isAdministrator(user.rol);
@@ -52,6 +53,7 @@ export default function AppLayout({ announce, notice }) {
       if (!response.ok) throw new Error(payload?.mensaje || "No se pudieron cargar las notificaciones.");
       setNotifications(Array.isArray(payload?.notificaciones) ? payload.notificaciones : []);
       setUnreadCount(Number(payload?.noLeidas ?? 0));
+      notificationsFetchedAt.current = Date.now();
     } finally {
       setNotificationsLoading(false);
     }
@@ -68,10 +70,9 @@ export default function AppLayout({ announce, notice }) {
       try {
         const response = await apiRequest(`/notificaciones/${encodeURIComponent(notification.id)}/leida`, { method: "PATCH" });
         if (!response.ok) throw new Error("No se pudo marcar la notificación como leída.");
-        setNotifications((current) => current.map((item) =>
-          item.id === notification.id ? { ...item, leida: true } : item
-        ));
+        setNotifications((current) => current.filter((item) => item.id !== notification.id));
         setUnreadCount((count) => Math.max(0, count - 1));
+        notificationsFetchedAt.current = Date.now();
       } catch (error) {
         if (announce) announce(error.message || "No se pudo actualizar la notificación.", "error");
         return;
@@ -85,8 +86,9 @@ export default function AppLayout({ announce, notice }) {
     try {
       const response = await apiRequest("/notificaciones/leidas", { method: "PATCH" });
       if (!response.ok) throw new Error("No se pudieron marcar las notificaciones como leídas.");
-      setNotifications((current) => current.map((item) => ({ ...item, leida: true })));
+      setNotifications([]);
       setUnreadCount(0);
+      notificationsFetchedAt.current = Date.now();
     } catch (error) {
       if (announce) announce(error.message || "No se pudieron actualizar las notificaciones.", "error");
     }
@@ -193,7 +195,7 @@ export default function AppLayout({ announce, notice }) {
                 const opening = !notificationsOpen;
                 setNotificationsOpen(opening);
                 setUserMenuOpen(false);
-                if (opening) {
+                if (opening && Date.now() - notificationsFetchedAt.current > 30000) {
                   loadNotifications().catch((error) => {
                     if (announce) announce(error.message || "No se pudieron cargar las notificaciones.", "error");
                   });
