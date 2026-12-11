@@ -415,6 +415,15 @@ tbody tr:last-child td { border-bottom: none; }
 .account-details dd { overflow: hidden; margin: 0; color: #555468; text-align: right; text-overflow: ellipsis; font-size: 9px; }
 .account-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 15px; }
 .account-dialog-actions .button { height: 33px; font-size: 9px; }
+.password-change-section { margin-top: 13px; border-bottom: 1px solid #f0eff4; }
+.password-change-toggle { width: 100%; display: flex; align-items: center; gap: 8px; padding: 11px 0; color: #6658c5; background: transparent; border: 0; text-align: left; font-size: 10px; font-weight: 600; cursor: pointer; }
+.password-change-toggle > span { flex: 1; }
+.password-change-toggle .rotated { transform: rotate(180deg); }
+.password-change-form { padding: 8px 0 14px; }
+.password-change-form .form-field { margin-bottom: 11px; font-size: 10px; }
+.password-change-form .form-field input { height: 38px; font-size: 13px; }
+.password-change-form .form-field small { color: #9998a8; font-size: 9px; font-weight: 400; line-height: 1.45; }
+.password-change-submit { width: 100%; min-height: 36px; margin-top: 4px; font-size: 10px; }
 .not-found-page { min-height: 100vh; display: flex; flex-direction: column; padding: 0 7.2%; background: radial-gradient(ellipse at 50% 43%, #f2efff 0%, #fbfaff 40%, #fcfbff 76%); }
 .not-found-header { height: 78px; display: flex; align-items: center; border-bottom: 1px solid #eeedf4; }
 .not-found-content { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; padding: 35px 0 50px; text-align: center; }

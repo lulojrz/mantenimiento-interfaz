@@ -31,6 +31,7 @@ export function AuthProvider({ children }) {
   const [token, setToken] = useState(() => localStorage.getItem(AUTH_TOKEN_STORAGE_KEY));
   const [user, setUser] = useState(() => readStoredUser());
   const [isLoading, setIsLoading] = useState(false);
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
 
   const login = async ({ email, password }) => {
     setIsLoading(true);
@@ -77,14 +78,41 @@ export function AuthProvider({ children }) {
     }
   };
 
+  const changePassword = async ({ currentPassword, newPassword }) => {
+    setIsChangingPassword(true);
+    try {
+      const response = await apiRequest("/auth/change-password", {
+        method: "PATCH",
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(getErrorMessage(payload, "No se pudo cambiar la contraseña."));
+      }
+
+      const replacementToken = payload?.token;
+      if (typeof replacementToken !== "string" || !replacementToken.trim()) {
+        throw new Error("El servidor no devolvió la nueva sesión.");
+      }
+
+      localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, replacementToken);
+      setToken(replacementToken);
+      return payload;
+    } finally {
+      setIsChangingPassword(false);
+    }
+  };
+
   const value = useMemo(() => ({
     token,
     user,
     isLoading,
+    isChangingPassword,
     isAuthenticated: Boolean(token && user),
     login,
     logout,
-  }), [token, user, isLoading]);
+    changePassword,
+  }), [token, user, isLoading, isChangingPassword]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

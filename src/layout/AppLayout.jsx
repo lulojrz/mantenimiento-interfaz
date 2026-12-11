@@ -6,6 +6,8 @@ import {
   FileText,
   LayoutDashboard,
   LogOut,
+  KeyRound,
+  Loader2,
   Plus,
   ShieldCheck,
   UsersRound,
@@ -18,16 +20,25 @@ import { useAuth } from "../context/AuthContext.jsx";
 import { canManageExpenses, isAdministrator } from "../routes/ProtectedRoute.jsx";
 import Modal from "../components/Modal.jsx";
 import Toast from "../components/Toast.jsx";
+import InlineAlert from "../components/InlineAlert.jsx";
 import { apiRequest } from "../services/apiClient.js";
 
 export default function AppLayout({ announce, notice }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, logout } = useAuth();
+  const { user, logout, changePassword, isChangingPassword } = useAuth();
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [passwordChangeOpen, setPasswordChangeOpen] = useState(false);
+  const [passwordForm, setPasswordForm] = useState({
+    currentPassword: "",
+    newPassword: "",
+    confirmPassword: "",
+  });
+  const [passwordError, setPasswordError] = useState("");
+  const [passwordSuccess, setPasswordSuccess] = useState("");
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
@@ -43,6 +54,47 @@ export default function AppLayout({ announce, notice }) {
   const closeSession = () => {
     logout();
     navigate("/login", { replace: true });
+  };
+
+  const closeProfile = () => {
+    if (isChangingPassword) return;
+    setProfileOpen(false);
+    setPasswordChangeOpen(false);
+    setPasswordForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
+    setPasswordError("");
+    setPasswordSuccess("");
+  };
+
+  const handlePasswordChange = async (event) => {
+    event.preventDefault();
+    setPasswordError("");
+    setPasswordSuccess("");
+    const newPasswordLength = [...passwordForm.newPassword].length;
+    const newPasswordBytes = new TextEncoder().encode(passwordForm.newPassword).length;
+    if (newPasswordLength < 12) {
+      setPasswordError("La nueva contraseña debe tener al menos 12 caracteres.");
+      return;
+    }
+    if (newPasswordBytes > 72) {
+      setPasswordError("La nueva contraseña no puede superar 72 bytes.");
+      return;
+    }
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      setPasswordError("La confirmación no coincide con la nueva contraseña.");
+      return;
+    }
+
+    try {
+      const result = await changePassword({
+        currentPassword: passwordForm.currentPassword,
+        newPassword: passwordForm.newPassword,
+      });
+      setPasswordForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
+      setPasswordSuccess(result?.mensaje || "La contraseña se actualizó correctamente.");
+      setPasswordError("");
+    } catch (error) {
+      setPasswordError(error.message || "No se pudo cambiar la contraseña.");
+    }
   };
 
   const loadNotifications = useCallback(async () => {
@@ -271,14 +323,14 @@ export default function AppLayout({ announce, notice }) {
       </main>
       {notice && <Toast key={notice.id} notice={notice} onClose={() => announce("")} />}
       {profileOpen && (
-        <Modal onClose={() => setProfileOpen(false)} labelledBy="account-dialog-title" className="account-dialog">
+        <Modal onClose={closeProfile} labelledBy="account-dialog-title" className="account-dialog">
             <div className="modal-heading">
               <div>
                 <span className="modal-kicker">TU CUENTA</span>
                 <h2 id="account-dialog-title">Mi perfil</h2>
                 <p>Información asociada a tu cuenta.</p>
               </div>
-              <button type="button" className="icon-button" onClick={() => setProfileOpen(false)} aria-label="Cerrar perfil">
+              <button type="button" className="icon-button" onClick={closeProfile} aria-label="Cerrar perfil" disabled={isChangingPassword}>
                 <X size={18} />
               </button>
             </div>
@@ -292,9 +344,75 @@ export default function AppLayout({ announce, notice }) {
               <div><dt>Alias asociado</dt><dd>{user.alias || "No asociado"}</dd></div>
               <div><dt>Congregación</dt><dd>{user.congregacion}</dd></div>
             </dl>
+            <section className="password-change-section">
+              <button
+                type="button"
+                className="password-change-toggle"
+                aria-expanded={passwordChangeOpen}
+                disabled={isChangingPassword}
+                onClick={() => {
+                  setPasswordChangeOpen((open) => !open);
+                  setPasswordError("");
+                  setPasswordSuccess("");
+                }}
+              >
+                <KeyRound size={15} />
+                <span>Cambiar contraseña</span>
+                <ChevronDown size={15} className={passwordChangeOpen ? "rotated" : ""} />
+              </button>
+              {passwordChangeOpen && (
+                <form className="password-change-form" onSubmit={handlePasswordChange}>
+                  <label className="form-field">
+                    Contraseña actual
+                    <input
+                      type="password"
+                      name="currentPassword"
+                      autoComplete="current-password"
+                      value={passwordForm.currentPassword}
+                      onChange={(event) => setPasswordForm((form) => ({ ...form, currentPassword: event.target.value }))}
+                      required
+                      disabled={isChangingPassword}
+                    />
+                  </label>
+                  <label className="form-field">
+                    Nueva contraseña
+                    <input
+                      type="password"
+                      name="newPassword"
+                      autoComplete="new-password"
+                      minLength={12}
+                      maxLength={72}
+                      value={passwordForm.newPassword}
+                      onChange={(event) => setPasswordForm((form) => ({ ...form, newPassword: event.target.value }))}
+                      required
+                      disabled={isChangingPassword}
+                    />
+                    <small>Al menos 12 caracteres. Se cerrarán las otras sesiones activas.</small>
+                  </label>
+                  <label className="form-field">
+                    Confirmar nueva contraseña
+                    <input
+                      type="password"
+                      name="confirmPassword"
+                      autoComplete="new-password"
+                      value={passwordForm.confirmPassword}
+                      onChange={(event) => setPasswordForm((form) => ({ ...form, confirmPassword: event.target.value }))}
+                      required
+                      disabled={isChangingPassword}
+                    />
+                  </label>
+                  {passwordError && <InlineAlert type="error">{passwordError}</InlineAlert>}
+                  {passwordSuccess && <InlineAlert type="success">{passwordSuccess}</InlineAlert>}
+                  <button type="submit" className="button button-primary password-change-submit" disabled={isChangingPassword}>
+                    {isChangingPassword ? <Loader2 size={15} className="spinning" /> : <KeyRound size={15} />}
+                    {isChangingPassword ? "Actualizando..." : "Actualizar contraseña"}
+                  </button>
+                </form>
+              )}
+            </section>
             <div className="account-dialog-actions">
-              <button type="button" className="button button-secondary" onClick={() => setProfileOpen(false)}>Cerrar</button>
-              <button type="button" className="button button-outline-danger" onClick={closeSession}>
+              <button type="button" className="button button-secondary" onClick={closeProfile} disabled={isChangingPassword}>Cerrar</button>
+              <button type="button" className="button button-outline-danger" onClick={closeSession} disabled={isChangingPassword}>
                 <LogOut size={15} /> Cerrar sesión
               </button>
             </div>
